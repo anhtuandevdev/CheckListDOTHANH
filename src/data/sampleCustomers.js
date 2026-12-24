@@ -34,6 +34,7 @@ export function createEmptyCustomer(overrides = {}) {
     ownerEmail: "",
     sharedWith: [],
     accessRole: "owner",
+    quoteConfig: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -42,6 +43,10 @@ export function createEmptyCustomer(overrides = {}) {
     ...base,
     ...overrides,
     sharedWith: Array.isArray(overrides.sharedWith) ? overrides.sharedWith : [],
+    quoteConfig:
+      overrides.quoteConfig && typeof overrides.quoteConfig === "object"
+        ? overrides.quoteConfig
+        : null,
     followUpLogs: {
       ...base.followUpLogs,
       ...(overrides.followUpLogs || {}),

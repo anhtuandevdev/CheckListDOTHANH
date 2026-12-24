@@ -1,7 +1,19 @@
 import "dotenv/config";
+import crypto from "node:crypto";
 import cors from "cors";
 import express from "express";
-import { getCustomersCollection, pingDatabase } from "./db.js";
+import {
+  hashPassword,
+  normalizeEmail,
+  requireAuth,
+  signAuthToken,
+  verifyPassword,
+} from "./auth.js";
+import {
+  getCustomersCollection,
+  getUsersCollection,
+  pingDatabase,
+} from "./db.js";
 
 const app = express();
 const port = Number(process.env.PORT) || 4000;
@@ -9,19 +21,27 @@ const port = Number(process.env.PORT) || 4000;
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
 
-function stripMongoId(doc) {
+function stripInternalFields(doc) {
   if (!doc) {
     return null;
   }
-  const { _id, ...rest } = doc;
+  const { _id, userId, ...rest } = doc;
   return rest;
 }
 
-function sanitizeCustomerPayload(raw, forcedId) {
+function toPublicUser(user) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+  };
+}
+
+function sanitizeCustomerPayload(raw, userId, forcedId) {
   if (!raw || typeof raw !== "object") {
     return null;
   }
-  const { _id, ...rest } = raw;
+  const { _id, userId: _ignoredUserId, ...rest } = raw;
   const id = forcedId || (rest.id ? String(rest.id) : "");
   const name = typeof rest.name === "string" ? rest.name.trim() : "";
   if (!id || !name) {
@@ -30,6 +50,7 @@ function sanitizeCustomerPayload(raw, forcedId) {
   return {
     ...rest,
     id,
+    userId,
     name,
     updatedAt: rest.updatedAt || new Date().toISOString(),
   };
@@ -44,60 +65,160 @@ app.get("/api/health", async (_req, res, next) => {
   }
 });
 
-app.get("/api/customers", async (_req, res, next) => {
+app.post("/api/auth/register", async (req, res, next) => {
   try {
-    const collection = await getCustomersCollection();
-    const docs = await collection
-      .find({})
-      .sort({ updatedAt: -1, createdAt: -1 })
-      .toArray();
-    res.json({ customers: docs.map(stripMongoId) });
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    const email = normalizeEmail(req.body?.email);
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
+
+    if (!name) {
+      res.status(400).json({ error: "Vui lòng nhập họ tên." });
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: "Email không đúng định dạng." });
+      return;
+    }
+    if (password.length < 6) {
+      res.status(400).json({ error: "Mật khẩu phải có ít nhất 6 ký tự." });
+      return;
+    }
+
+    const users = await getUsersCollection();
+    const existing = await users.findOne({ email });
+    if (existing) {
+      res.status(409).json({ error: "Email này đã được đăng ký." });
+      return;
+    }
+
+    const totalUsersBefore = await users.countDocuments({});
+    const newUser = {
+      id: `u-${crypto.randomUUID()}`,
+      name,
+      email,
+      passwordHash: hashPassword(password),
+      createdAt: new Date().toISOString(),
+    };
+
+    await users.insertOne(newUser);
+
+    if (totalUsersBefore === 0) {
+      const customers = await getCustomersCollection();
+      await customers.updateMany(
+        { userId: { $exists: false } },
+        { $set: { userId: newUser.id } }
+      );
+    }
+
+    const publicUser = toPublicUser(newUser);
+    const token = signAuthToken(publicUser);
+    res.status(201).json({ token, user: publicUser });
   } catch (error) {
     next(error);
   }
 });
 
-app.post("/api/customers", async (req, res, next) => {
+app.post("/api/auth/login", async (req, res, next) => {
   try {
-    const payload = sanitizeCustomerPayload(req.body);
+    const email = normalizeEmail(req.body?.email);
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
+
+    if (!email || !password) {
+      res.status(400).json({ error: "Vui lòng nhập đầy đủ email và mật khẩu." });
+      return;
+    }
+
+    const users = await getUsersCollection();
+    const user = await users.findOne({ email });
+    if (!user || !verifyPassword(password, user.passwordHash)) {
+      res.status(401).json({ error: "Email hoặc mật khẩu không đúng." });
+      return;
+    }
+
+    const publicUser = toPublicUser(user);
+    const token = signAuthToken(publicUser);
+    res.json({ token, user: publicUser });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/auth/me", requireAuth, async (req, res, next) => {
+  try {
+    const users = await getUsersCollection();
+    const user = await users.findOne({ id: req.user.id });
+    if (!user) {
+      res.status(401).json({ error: "Tài khoản không còn tồn tại." });
+      return;
+    }
+    res.json({ user: toPublicUser(user) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/customers", requireAuth, async (req, res, next) => {
+  try {
+    const collection = await getCustomersCollection();
+    const docs = await collection
+      .find({ userId: req.user.id })
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .toArray();
+    res.json({ customers: docs.map(stripInternalFields) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/customers", requireAuth, async (req, res, next) => {
+  try {
+    const payload = sanitizeCustomerPayload(req.body, req.user.id);
     if (!payload) {
       res.status(400).json({ error: "Dữ liệu khách hàng không hợp lệ." });
       return;
     }
     const collection = await getCustomersCollection();
-    await collection.replaceOne({ id: payload.id }, payload, { upsert: true });
-    res.status(201).json({ customer: payload });
+    await collection.replaceOne(
+      { id: payload.id, userId: req.user.id },
+      payload,
+      { upsert: true }
+    );
+    res.status(201).json({ customer: stripInternalFields(payload) });
   } catch (error) {
     next(error);
   }
 });
 
-app.put("/api/customers/:id", async (req, res, next) => {
+app.put("/api/customers/:id", requireAuth, async (req, res, next) => {
   try {
-    const payload = sanitizeCustomerPayload(req.body, req.params.id);
+    const payload = sanitizeCustomerPayload(req.body, req.user.id, req.params.id);
     if (!payload) {
       res.status(400).json({ error: "Dữ liệu cập nhật không hợp lệ." });
       return;
     }
     const collection = await getCustomersCollection();
-    await collection.replaceOne({ id: payload.id }, payload, { upsert: true });
-    res.json({ customer: payload });
+    await collection.replaceOne(
+      { id: payload.id, userId: req.user.id },
+      payload,
+      { upsert: true }
+    );
+    res.json({ customer: stripInternalFields(payload) });
   } catch (error) {
     next(error);
   }
 });
 
-app.delete("/api/customers/:id", async (req, res, next) => {
+app.delete("/api/customers/:id", requireAuth, async (req, res, next) => {
   try {
     const collection = await getCustomersCollection();
-    await collection.deleteOne({ id: req.params.id });
+    await collection.deleteOne({ id: req.params.id, userId: req.user.id });
     res.json({ ok: true });
   } catch (error) {
     next(error);
   }
 });
 
-app.post("/api/customers/import", async (req, res, next) => {
+app.post("/api/customers/import", requireAuth, async (req, res, next) => {
   try {
     const rawList = Array.isArray(req.body)
       ? req.body
@@ -111,15 +232,15 @@ app.post("/api/customers/import", async (req, res, next) => {
     }
 
     const sanitized = rawList
-      .map((item) => sanitizeCustomerPayload(item))
+      .map((item) => sanitizeCustomerPayload(item, req.user.id))
       .filter(Boolean);
 
     const collection = await getCustomersCollection();
-    await collection.deleteMany({});
+    await collection.deleteMany({ userId: req.user.id });
     if (sanitized.length > 0) {
       await collection.insertMany(sanitized);
     }
-    res.json({ customers: sanitized });
+    res.json({ customers: sanitized.map(stripInternalFields) });
   } catch (error) {
     next(error);
   }

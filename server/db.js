@@ -2,7 +2,8 @@ import { MongoClient } from "mongodb";
 
 let client = null;
 let database = null;
-let indexReady = false;
+let customersIndexReady = false;
+let usersIndexReady = false;
 
 export async function getDatabase() {
   if (database) {
@@ -24,9 +25,26 @@ export async function getDatabase() {
 export async function getCustomersCollection() {
   const db = await getDatabase();
   const collection = db.collection("customers");
-  if (!indexReady) {
+  if (!customersIndexReady) {
+    const indexes = await collection.indexes();
+    const legacyIdIndex = indexes.find((idx) => idx.name === "id_1");
+    if (legacyIdIndex) {
+      await collection.dropIndex("id_1");
+    }
+    await collection.createIndex({ userId: 1, id: 1 }, { unique: true });
+    await collection.createIndex({ userId: 1, updatedAt: -1 });
+    customersIndexReady = true;
+  }
+  return collection;
+}
+
+export async function getUsersCollection() {
+  const db = await getDatabase();
+  const collection = db.collection("users");
+  if (!usersIndexReady) {
+    await collection.createIndex({ email: 1 }, { unique: true });
     await collection.createIndex({ id: 1 }, { unique: true });
-    indexReady = true;
+    usersIndexReady = true;
   }
   return collection;
 }
@@ -42,6 +60,7 @@ export async function closeDatabase() {
     await client.close();
     client = null;
     database = null;
-    indexReady = false;
+    customersIndexReady = false;
+    usersIndexReady = false;
   }
 }

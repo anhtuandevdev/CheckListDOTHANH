@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import AccountModal from "./components/AccountModal";
 import AuthPage from "./components/AuthPage";
 import CustomerDetailPanel from "./components/CustomerDetailPanel";
 import CustomerModal from "./components/CustomerModal";
@@ -37,6 +38,7 @@ function App() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
   const [notice, setNotice] = useState(null);
   const [syncState, setSyncState] = useState("loading");
@@ -423,9 +425,14 @@ function App() {
         </div>
 
         <div className="header-actions">
-          <span className="user-pill" title={currentUser.email}>
+          <button
+            type="button"
+            className="user-pill user-pill-btn"
+            onClick={() => setAccountModalOpen(true)}
+            title="Quản lý tài khoản, đổi mật khẩu & mã khôi phục"
+          >
             {currentUser.name}
-          </span>
+          </button>
           <button
             type="button"
             className={`sync-pill sync-${syncState}`}
@@ -511,6 +518,16 @@ function App() {
           setEditingCustomer(null);
         }}
         onSave={handleSaveCustomer}
+      />
+
+      <AccountModal
+        isOpen={accountModalOpen}
+        user={currentUser}
+        onClose={() => setAccountModalOpen(false)}
+        onSessionExpired={(message) => {
+          setAccountModalOpen(false);
+          handleSessionExpired(message);
+        }}
       />
     </div>
   );

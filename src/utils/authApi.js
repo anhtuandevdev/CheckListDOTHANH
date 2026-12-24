@@ -26,7 +26,10 @@ export async function registerUser({ name, email, password }) {
   if (data.token) {
     setStoredToken(data.token);
   }
-  return data.user;
+  return {
+    user: data.user,
+    recoveryCode: data.recoveryCode || "",
+  };
 }
 
 export async function fetchCurrentUser() {
@@ -35,6 +38,39 @@ export async function fetchCurrentUser() {
   }
   const data = await requestJson("/api/auth/me");
   return data.user || null;
+}
+
+export async function changePassword({ currentPassword, newPassword }) {
+  await requestJson("/api/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+
+export async function regenerateRecoveryCode() {
+  const data = await requestJson("/api/auth/recovery-code", {
+    method: "POST",
+  });
+  return data.recoveryCode || "";
+}
+
+export async function resetPasswordWithCode({
+  email,
+  recoveryCode,
+  newPassword,
+}) {
+  const data = await requestJson("/api/auth/reset-password", {
+    method: "POST",
+    skipAuth: true,
+    body: JSON.stringify({ email, recoveryCode, newPassword }),
+  });
+  if (data.token) {
+    setStoredToken(data.token);
+  }
+  return {
+    user: data.user,
+    recoveryCode: data.recoveryCode || "",
+  };
 }
 
 export function logoutUser() {

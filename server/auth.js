@@ -13,23 +13,35 @@ export function normalizeEmail(email) {
   return String(email || "").trim().toLowerCase();
 }
 
-export function hashPassword(password) {
+export function hashSecret(value) {
   const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  const derived = crypto.scryptSync(value, salt, 64).toString("hex");
   return `${salt}:${derived}`;
 }
 
-export function verifyPassword(password, storedHash) {
+export function verifySecret(value, storedHash) {
   if (!storedHash || !storedHash.includes(":")) {
     return false;
   }
   const [salt, keyHex] = storedHash.split(":");
   const keyBuffer = Buffer.from(keyHex, "hex");
-  const derivedBuffer = crypto.scryptSync(password, salt, 64);
+  const derivedBuffer = crypto.scryptSync(value, salt, 64);
   if (keyBuffer.length !== derivedBuffer.length) {
     return false;
   }
   return crypto.timingSafeEqual(keyBuffer, derivedBuffer);
+}
+
+export const hashPassword = hashSecret;
+export const verifyPassword = verifySecret;
+
+export function generateRecoveryCode() {
+  const raw = crypto.randomBytes(6).toString("hex").toUpperCase();
+  return `DT-${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
+}
+
+export function normalizeRecoveryCode(code) {
+  return String(code || "").trim().toUpperCase();
 }
 
 export function signAuthToken(user) {

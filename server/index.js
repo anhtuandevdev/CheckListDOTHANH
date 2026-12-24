@@ -3,11 +3,15 @@ import crypto from "node:crypto";
 import cors from "cors";
 import express from "express";
 import {
+  generateRecoveryCode,
   hashPassword,
+  hashSecret,
   normalizeEmail,
+  normalizeRecoveryCode,
   requireAuth,
   signAuthToken,
   verifyPassword,
+  verifySecret,
 } from "./auth.js";
 import {
   getCustomersCollection,
@@ -92,11 +96,13 @@ app.post("/api/auth/register", async (req, res, next) => {
     }
 
     const totalUsersBefore = await users.countDocuments({});
+    const recoveryCode = generateRecoveryCode();
     const newUser = {
       id: `u-${crypto.randomUUID()}`,
       name,
       email,
       passwordHash: hashPassword(password),
+      recoveryCodeHash: hashSecret(recoveryCode),
       createdAt: new Date().toISOString(),
     };
 
@@ -112,7 +118,7 @@ app.post("/api/auth/register", async (req, res, next) => {
 
     const publicUser = toPublicUser(newUser);
     const token = signAuthToken(publicUser);
-    res.status(201).json({ token, user: publicUser });
+    res.status(201).json({ token, user: publicUser, recoveryCode });
   } catch (error) {
     next(error);
   }
@@ -152,6 +158,109 @@ app.get("/api/auth/me", requireAuth, async (req, res, next) => {
       return;
     }
     res.json({ user: toPublicUser(user) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/auth/change-password", requireAuth, async (req, res, next) => {
+  try {
+    const currentPassword =
+      typeof req.body?.currentPassword === "string"
+        ? req.body.currentPassword
+        : "";
+    const newPassword =
+      typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+
+    if (!currentPassword || !newPassword) {
+      res
+        .status(400)
+        .json({ error: "Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới." });
+      return;
+    }
+    if (newPassword.length < 6) {
+      res.status(400).json({ error: "Mật khẩu mới phải có ít nhất 6 ký tự." });
+      return;
+    }
+
+    const users = await getUsersCollection();
+    const user = await users.findOne({ id: req.user.id });
+    if (!user || !verifyPassword(currentPassword, user.passwordHash)) {
+      res.status(400).json({ error: "Mật khẩu hiện tại không đúng." });
+      return;
+    }
+
+    await users.updateOne(
+      { id: user.id },
+      { $set: { passwordHash: hashPassword(newPassword) } }
+    );
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/auth/recovery-code", requireAuth, async (req, res, next) => {
+  try {
+    const recoveryCode = generateRecoveryCode();
+    const users = await getUsersCollection();
+    await users.updateOne(
+      { id: req.user.id },
+      { $set: { recoveryCodeHash: hashSecret(recoveryCode) } }
+    );
+    res.json({ recoveryCode });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/auth/reset-password", async (req, res, next) => {
+  try {
+    const email = normalizeEmail(req.body?.email);
+    const recoveryCode = normalizeRecoveryCode(req.body?.recoveryCode);
+    const newPassword =
+      typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+
+    if (!email || !recoveryCode || !newPassword) {
+      res.status(400).json({
+        error: "Vui lòng nhập đầy đủ email, mã khôi phục và mật khẩu mới.",
+      });
+      return;
+    }
+    if (newPassword.length < 6) {
+      res.status(400).json({ error: "Mật khẩu mới phải có ít nhất 6 ký tự." });
+      return;
+    }
+
+    const users = await getUsersCollection();
+    const user = await users.findOne({ email });
+    if (
+      !user ||
+      !user.recoveryCodeHash ||
+      !verifySecret(recoveryCode, user.recoveryCodeHash)
+    ) {
+      res.status(400).json({ error: "Email hoặc mã khôi phục không đúng." });
+      return;
+    }
+
+    const nextRecoveryCode = generateRecoveryCode();
+    await users.updateOne(
+      { id: user.id },
+      {
+        $set: {
+          passwordHash: hashPassword(newPassword),
+          recoveryCodeHash: hashSecret(nextRecoveryCode),
+        },
+      }
+    );
+
+    const publicUser = toPublicUser(user);
+    const token = signAuthToken(publicUser);
+    res.json({
+      token,
+      user: publicUser,
+      recoveryCode: nextRecoveryCode,
+    });
   } catch (error) {
     next(error);
   }

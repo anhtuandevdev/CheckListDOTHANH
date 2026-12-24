@@ -1,20 +1,5 @@
 import { normalizeCustomer } from "../data/sampleCustomers";
-
-async function requestJson(url, options = {}) {
-  const response = await fetch(url, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
-    ...options,
-  });
-
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data?.error || `Lỗi máy chủ (${response.status})`);
-  }
-  return data;
-}
+import { requestJson } from "./apiClient";
 
 export async function fetchCustomersFromDb() {
   const data = await requestJson("/api/customers");

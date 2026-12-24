@@ -2,11 +2,16 @@ import { SAMPLE_CUSTOMERS, normalizeCustomer } from "../data/sampleCustomers";
 
 const STORAGE_KEY = "dothanh_sales_checklist_v1";
 
-export function loadCustomers() {
+function getStorageKey(userId) {
+  return userId ? `${STORAGE_KEY}_${userId}` : STORAGE_KEY;
+}
+
+export function loadCustomers(userId = null) {
+  const key = getStorageKey(userId);
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     if (raw === null) {
-      saveCustomers(SAMPLE_CUSTOMERS);
+      saveCustomers(SAMPLE_CUSTOMERS, userId);
       return SAMPLE_CUSTOMERS;
     }
     const parsed = JSON.parse(raw);
@@ -19,9 +24,10 @@ export function loadCustomers() {
   }
 }
 
-export function saveCustomers(customers) {
+export function saveCustomers(customers, userId = null) {
+  const key = getStorageKey(userId);
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(customers));
+    window.localStorage.setItem(key, JSON.stringify(customers));
     return true;
   } catch {
     return false;

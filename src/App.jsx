@@ -227,6 +227,7 @@ function App() {
           onStatusChange={handleStatusChange}
           onFollowUpChange={handleFollowUpChange}
           onTaskChange={handleTaskChange}
+          onNotify={setNotice}
         />
       </main>
 

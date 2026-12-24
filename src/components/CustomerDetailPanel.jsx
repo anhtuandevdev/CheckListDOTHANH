@@ -1,6 +1,8 @@
 import { useState } from "react";
 import {
   getChecklistProgress,
+  getDeadlineState,
+  getTodayDateString,
   getVisibleStagesForCustomer,
 } from "../data/checklistTemplate";
 import {
@@ -9,6 +11,11 @@ import {
   PAYMENT_TYPES,
   PLATE_TYPES,
 } from "../data/models";
+import {
+  copyTextToClipboard,
+  formatProgressSummary,
+  formatQuoteSummary,
+} from "../utils/clipboard";
 
 const OWNER_MAP = Object.fromEntries(
   OWNER_TYPES.map((item) => [item.value, item.label])
@@ -27,27 +34,6 @@ const FOLLOW_UP_STEPS = [
   { key: "step4", label: "Lần 4" },
 ];
 
-function getTodayDateString() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function getDeadlineState(deadline, isDone, today) {
-  if (!deadline || isDone) {
-    return null;
-  }
-  if (deadline < today) {
-    return "overdue";
-  }
-  if (deadline === today) {
-    return "today";
-  }
-  return null;
-}
-
 function CustomerDetailPanel({
   customer,
   onEditCustomer,
@@ -55,10 +41,12 @@ function CustomerDetailPanel({
   onStatusChange,
   onFollowUpChange,
   onTaskChange,
+  onNotify,
 }) {
   const [hideCompleted, setHideCompleted] = useState(false);
   const [collapsedStages, setCollapsedStages] = useState({});
   const [logsExpanded, setLogsExpanded] = useState(true);
+  const [copiedType, setCopiedType] = useState(null);
 
   if (!customer) {
     return (
@@ -81,6 +69,30 @@ function CustomerDetailPanel({
       ...prev,
       [stageId]: !prev[stageId],
     }));
+  }
+
+  async function handleCopy(type) {
+    const content =
+      type === "quote"
+        ? formatQuoteSummary(customer)
+        : formatProgressSummary(customer);
+    try {
+      await copyTextToClipboard(content);
+      setCopiedType(type);
+      onNotify?.({
+        type: "success",
+        text:
+          type === "quote"
+            ? "Đã copy mẫu báo giá Zalo vào bộ nhớ tạm."
+            : "Đã copy tóm tắt tiến độ hồ sơ vào bộ nhớ tạm.",
+      });
+      setTimeout(() => setCopiedType(null), 2000);
+    } catch {
+      onNotify?.({
+        type: "error",
+        text: "Trình duyệt không cho phép copy tự động.",
+      });
+    }
   }
 
   return (
@@ -224,14 +236,30 @@ function CustomerDetailPanel({
 
       <div className="checklist-toolbar">
         <h3>Quy trình đầu việc chi tiết</h3>
-        <label className="toggle-label">
-          <input
-            type="checkbox"
-            checked={hideCompleted}
-            onChange={(e) => setHideCompleted(e.target.checked)}
-          />
-          <span>Chỉ hiện đầu việc chưa xong</span>
-        </label>
+        <div className="toolbar-actions">
+          <button
+            type="button"
+            className="btn-secondary btn-compact"
+            onClick={() => handleCopy("quote")}
+          >
+            {copiedType === "quote" ? "Đã copy báo giá!" : "Copy báo giá Zalo"}
+          </button>
+          <button
+            type="button"
+            className="btn-secondary btn-compact"
+            onClick={() => handleCopy("progress")}
+          >
+            {copiedType === "progress" ? "Đã copy tiến độ!" : "Copy tiến độ"}
+          </button>
+          <label className="toggle-label">
+            <input
+              type="checkbox"
+              checked={hideCompleted}
+              onChange={(e) => setHideCompleted(e.target.checked)}
+            />
+            <span>Chỉ hiện việc chưa xong</span>
+          </label>
+        </div>
       </div>
 
       <div className="stage-list">

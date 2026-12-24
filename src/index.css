@@ -461,6 +461,25 @@ body {
   font-size: 0.95rem;
 }
 
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-compact {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+
+.sidebar-deadlines {
+  margin-top: 6px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .toggle-label {
   display: inline-flex;
   align-items: center;

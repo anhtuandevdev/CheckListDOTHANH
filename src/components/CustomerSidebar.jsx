@@ -1,5 +1,8 @@
 import { useMemo } from "react";
-import { getChecklistProgress } from "../data/checklistTemplate";
+import {
+  getChecklistProgress,
+  getCustomerDeadlineCounts,
+} from "../data/checklistTemplate";
 import {
   CUSTOMER_STATUSES,
   PAYMENT_TYPES,
@@ -139,6 +142,7 @@ function CustomerSidebar({
         <ul className="customer-list">
           {filteredCustomers.map((customer) => {
             const progress = getChecklistProgress(customer);
+            const deadlineCounts = getCustomerDeadlineCounts(customer);
             const statusLabel =
               STATUS_MAP[customer.status]?.label || customer.status;
             const paymentLabel =
@@ -170,6 +174,22 @@ function CustomerSidebar({
                     {plateLabel ? ` · ${plateLabel}` : ""}
                     {customer.phone ? ` · ${customer.phone}` : ""}
                   </span>
+
+                  {(deadlineCounts.overdue > 0 ||
+                    deadlineCounts.dueToday > 0) && (
+                    <div className="sidebar-deadlines">
+                      {deadlineCounts.overdue > 0 && (
+                        <span className="deadline-tag deadline-overdue">
+                          {deadlineCounts.overdue} quá hạn
+                        </span>
+                      )}
+                      {deadlineCounts.dueToday > 0 && (
+                        <span className="deadline-tag deadline-today">
+                          {deadlineCounts.dueToday} hôm nay
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   <div className="progress-row">
                     <div className="progress-track">

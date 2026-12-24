@@ -259,3 +259,46 @@ export function getChecklistProgress(customer) {
   const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
   return { completed, total, percent };
 }
+
+export function getTodayDateString() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function getDeadlineState(deadline, isDone, today = getTodayDateString()) {
+  if (!deadline || isDone) {
+    return null;
+  }
+  if (deadline < today) {
+    return "overdue";
+  }
+  if (deadline === today) {
+    return "today";
+  }
+  return null;
+}
+
+export function getCustomerDeadlineCounts(customer) {
+  const visibleStages = getVisibleStagesForCustomer(customer);
+  const tasks = customer.tasks || {};
+  const today = getTodayDateString();
+  let overdue = 0;
+  let dueToday = 0;
+
+  for (const stage of visibleStages) {
+    for (const item of stage.items) {
+      const task = tasks[item.id];
+      const state = getDeadlineState(task?.deadline, Boolean(task?.done), today);
+      if (state === "overdue") {
+        overdue += 1;
+      } else if (state === "today") {
+        dueToday += 1;
+      }
+    }
+  }
+
+  return { overdue, dueToday };
+}

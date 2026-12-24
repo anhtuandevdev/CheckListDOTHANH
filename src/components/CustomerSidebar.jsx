@@ -26,6 +26,9 @@ function matchesStatusFilter(customer, filterValue) {
   if (filterValue === "all") {
     return true;
   }
+  if (filterValue === "shared") {
+    return Boolean(customer.accessRole && customer.accessRole !== "owner");
+  }
   const group = STATUS_MAP[customer.status]?.group || "active";
   if (filterValue === "paused_dropped") {
     return group === "paused" || group === "dropped";
@@ -176,8 +179,26 @@ function CustomerSidebar({
                   </span>
 
                   {(deadlineCounts.overdue > 0 ||
-                    deadlineCounts.dueToday > 0) && (
+                    deadlineCounts.dueToday > 0 ||
+                    (customer.accessRole && customer.accessRole !== "owner") ||
+                    (customer.sharedWith?.length || 0) > 0) && (
                     <div className="sidebar-deadlines">
+                      {customer.accessRole &&
+                        customer.accessRole !== "owner" && (
+                          <span className="share-tag share-tag-incoming">
+                            Chia sẻ ·{" "}
+                            {customer.accessRole === "edit"
+                              ? "Được sửa"
+                              : "Chỉ xem"}
+                          </span>
+                        )}
+                      {(!customer.accessRole ||
+                        customer.accessRole === "owner") &&
+                        (customer.sharedWith?.length || 0) > 0 && (
+                          <span className="share-tag share-tag-outgoing">
+                            Đang chia sẻ ({customer.sharedWith.length})
+                          </span>
+                        )}
                       {deadlineCounts.overdue > 0 && (
                         <span className="deadline-tag deadline-overdue">
                           {deadlineCounts.overdue} quá hạn

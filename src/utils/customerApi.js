@@ -32,3 +32,26 @@ export async function importCustomersToDb(customers) {
   const list = Array.isArray(data.customers) ? data.customers : [];
   return list.map(normalizeCustomer);
 }
+
+export async function shareCustomerInDb(customerId, { email, permission }) {
+  const data = await requestJson(
+    `/api/customers/${encodeURIComponent(customerId)}/share`,
+    {
+      method: "POST",
+      body: JSON.stringify({ email, permission }),
+    }
+  );
+  return normalizeCustomer(data.customer);
+}
+
+export async function unshareCustomerInDb(customerId, memberUserId) {
+  const data = await requestJson(
+    `/api/customers/${encodeURIComponent(
+      customerId
+    )}/share/${encodeURIComponent(memberUserId)}`,
+    {
+      method: "DELETE",
+    }
+  );
+  return normalizeCustomer(data.customer);
+}

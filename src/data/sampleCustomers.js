@@ -30,6 +30,10 @@ export function createEmptyCustomer(overrides = {}) {
       step4: "",
     },
     notes: "",
+    ownerName: "",
+    ownerEmail: "",
+    sharedWith: [],
+    accessRole: "owner",
     createdAt: now,
     updatedAt: now,
   };
@@ -37,6 +41,7 @@ export function createEmptyCustomer(overrides = {}) {
   const merged = {
     ...base,
     ...overrides,
+    sharedWith: Array.isArray(overrides.sharedWith) ? overrides.sharedWith : [],
     followUpLogs: {
       ...base.followUpLogs,
       ...(overrides.followUpLogs || {}),

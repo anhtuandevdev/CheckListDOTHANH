@@ -79,5 +79,6 @@ export const STATUS_FILTERS = [
   { value: "active", label: "Đang xử lý" },
   { value: "bank", label: "Chờ ngân hàng" },
   { value: "done", label: "Đã giao xe" },
+  { value: "shared", label: "Được chia sẻ" },
   { value: "paused_dropped", label: "Chăm lại / Rớt" },
 ];

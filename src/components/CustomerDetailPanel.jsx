@@ -38,6 +38,7 @@ function CustomerDetailPanel({
   customer,
   onEditCustomer,
   onDeleteCustomer,
+  onShareCustomer,
   onStatusChange,
   onFollowUpChange,
   onTaskChange,
@@ -63,6 +64,9 @@ function CustomerDetailPanel({
   const progress = getChecklistProgress(customer);
   const today = getTodayDateString();
   const tasks = customer.tasks || {};
+  const isOwner = !customer.accessRole || customer.accessRole === "owner";
+  const canEdit = isOwner || customer.accessRole === "edit";
+  const sharedCount = customer.sharedWith?.length || 0;
 
   function toggleStageCollapse(stageId) {
     setCollapsedStages((prev) => ({
@@ -113,6 +117,7 @@ function CustomerDetailPanel({
             className="status-select"
             value={customer.status}
             onChange={(e) => onStatusChange(e.target.value)}
+            disabled={!canEdit}
             aria-label="Cập nhật tình trạng khách hàng"
           >
             {CUSTOMER_STATUSES.map((item) => (
@@ -121,22 +126,46 @@ function CustomerDetailPanel({
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={onEditCustomer}
-          >
-            Sửa thông tin
-          </button>
-          <button
-            type="button"
-            className="btn-danger"
-            onClick={onDeleteCustomer}
-          >
-            Xóa
-          </button>
+          {isOwner && (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={onShareCustomer}
+            >
+              {sharedCount > 0 ? `Chia sẻ (${sharedCount})` : "Chia sẻ"}
+            </button>
+          )}
+          {canEdit && (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={onEditCustomer}
+            >
+              Sửa thông tin
+            </button>
+          )}
+          {isOwner && (
+            <button
+              type="button"
+              className="btn-danger"
+              onClick={onDeleteCustomer}
+            >
+              Xóa
+            </button>
+          )}
         </div>
       </div>
+
+      {!isOwner && (
+        <div className="share-banner">
+          Hồ sơ do{" "}
+          <strong>
+            {customer.ownerName || customer.ownerEmail || "đồng nghiệp"}
+          </strong>{" "}
+          chia sẻ ·{" "}
+          {canEdit ? "Bạn có quyền chỉnh sửa" : "Bạn chỉ có quyền xem"}
+        </div>
+      )}
 
       <div className="summary-grid">
         <div className="summary-item">
@@ -226,6 +255,7 @@ function CustomerDetailPanel({
                   type="text"
                   value={customer.followUpLogs?.[step.key] || ""}
                   onChange={(e) => onFollowUpChange(step.key, e.target.value)}
+                  disabled={!canEdit}
                   placeholder={`Nội dung tư vấn ${step.label.toLowerCase()}...`}
                 />
               </label>
@@ -332,6 +362,7 @@ function CustomerDetailPanel({
                             <input
                               type="checkbox"
                               checked={Boolean(taskState.done)}
+                              disabled={!canEdit}
                               onChange={(e) =>
                                 onTaskChange(item.id, "done", e.target.checked)
                               }
@@ -345,6 +376,7 @@ function CustomerDetailPanel({
                                 type="date"
                                 className="task-date-input"
                                 value={taskState.deadline || ""}
+                                disabled={!canEdit}
                                 onChange={(e) =>
                                   onTaskChange(
                                     item.id,
@@ -370,6 +402,7 @@ function CustomerDetailPanel({
                               type="text"
                               className="task-note-input"
                               value={taskState.note || ""}
+                              disabled={!canEdit}
                               onChange={(e) =>
                                 onTaskChange(item.id, "note", e.target.value)
                               }

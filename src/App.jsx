@@ -4,12 +4,15 @@ import AuthPage from "./components/AuthPage";
 import CustomerDetailPanel from "./components/CustomerDetailPanel";
 import CustomerModal from "./components/CustomerModal";
 import CustomerSidebar from "./components/CustomerSidebar";
+import ShareCustomerModal from "./components/ShareCustomerModal";
 import { getStoredToken } from "./utils/apiClient";
 import { fetchCurrentUser, logoutUser } from "./utils/authApi";
 import {
   deleteCustomerInDb,
   fetchCustomersFromDb,
   importCustomersToDb,
+  shareCustomerInDb,
+  unshareCustomerInDb,
   upsertCustomerInDb,
 } from "./utils/customerApi";
 import {
@@ -39,6 +42,7 @@ function App() {
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
   const [notice, setNotice] = useState(null);
   const [syncState, setSyncState] = useState("loading");
@@ -313,6 +317,46 @@ function App() {
     setNotice({ type: "success", text: `Đã xóa hồ sơ: ${customer.name}` });
   }
 
+  async function handleShareCustomer(customerId, payload) {
+    try {
+      const updated = await shareCustomerInDb(customerId, payload);
+      setCustomers((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      setNotice({
+        type: "success",
+        text: `Đã cập nhật chia sẻ hồ sơ "${updated.name}".`,
+      });
+    } catch (error) {
+      if (error?.status === 401) {
+        setShareModalOpen(false);
+        handleSessionExpired(error.message);
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async function handleUnshareCustomer(customerId, memberUserId) {
+    try {
+      const updated = await unshareCustomerInDb(customerId, memberUserId);
+      setCustomers((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      setNotice({
+        type: "success",
+        text: `Đã gỡ quyền chia sẻ khỏi hồ sơ "${updated.name}".`,
+      });
+    } catch (error) {
+      if (error?.status === 401) {
+        setShareModalOpen(false);
+        handleSessionExpired(error.message);
+        return;
+      }
+      throw error;
+    }
+  }
+
   function handleStatusChange(nextStatus) {
     if (!activeCustomer) {
       return;
@@ -503,6 +547,7 @@ function App() {
           customer={activeCustomer}
           onEditCustomer={() => openEditModal(activeCustomer)}
           onDeleteCustomer={() => handleDeleteCustomer(activeCustomer)}
+          onShareCustomer={() => setShareModalOpen(true)}
           onStatusChange={handleStatusChange}
           onFollowUpChange={handleFollowUpChange}
           onTaskChange={handleTaskChange}
@@ -528,6 +573,14 @@ function App() {
           setAccountModalOpen(false);
           handleSessionExpired(message);
         }}
+      />
+
+      <ShareCustomerModal
+        isOpen={shareModalOpen}
+        customer={activeCustomer}
+        onClose={() => setShareModalOpen(false)}
+        onShare={handleShareCustomer}
+        onUnshare={handleUnshareCustomer}
       />
     </div>
   );

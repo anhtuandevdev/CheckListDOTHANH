@@ -64,9 +64,8 @@ function App() {
               <li key={customer.id}>
                 <button
                   type="button"
-                  className={`customer-item ${
-                    customer.id === selectedId ? "active" : ""
-                  }`}
+                  className={`customer-item ${customer.id === selectedId ? "active" : ""
+                    }`}
                   onClick={() => setSelectedId(customer.id)}
                 >
                   <span className="customer-name">{customer.name}</span>

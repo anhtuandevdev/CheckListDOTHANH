@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import AuthPage from "./components/AuthPage";
 import CustomerDetailPanel from "./components/CustomerDetailPanel";
 import CustomerModal from "./components/CustomerModal";
 import CustomerSidebar from "./components/CustomerSidebar";
+import { getStoredToken } from "./utils/apiClient";
+import { fetchCurrentUser, logoutUser } from "./utils/authApi";
 import {
   deleteCustomerInDb,
   fetchCustomersFromDb,
@@ -23,8 +26,13 @@ const SYNC_LABELS = {
 };
 
 function App() {
-  const [customers, setCustomers] = useState(() => loadCustomers());
-  const [selectedId, setSelectedId] = useState(() => customers[0]?.id || null);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(() =>
+    Boolean(getStoredToken())
+  );
+  const [authNotice, setAuthNotice] = useState("");
+  const [customers, setCustomers] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
@@ -35,52 +43,149 @@ function App() {
   const fileInputRef = useRef(null);
   const syncTimersRef = useRef(new Map());
 
-  useEffect(() => {
-    saveCustomers(customers);
-  }, [customers]);
-
-  const syncFromDatabase = useCallback(async () => {
-    setSyncState("loading");
-    try {
-      const remoteCustomers = await fetchCustomersFromDb();
-      if (remoteCustomers.length > 0) {
-        setCustomers(remoteCustomers);
-        setSelectedId((prev) =>
-          remoteCustomers.some((item) => item.id === prev)
-            ? prev
-            : remoteCustomers[0]?.id || null
-        );
-      } else {
-        const localCustomers = loadCustomers();
-        if (localCustomers.length > 0) {
-          const seeded = await importCustomersToDb(localCustomers);
-          setCustomers(seeded);
-          setSelectedId((prev) =>
-            seeded.some((item) => item.id === prev)
-              ? prev
-              : seeded[0]?.id || null
-          );
-          setNotice({
-            type: "success",
-            text: `Đã đồng bộ ${seeded.length} hồ sơ ban đầu lên MongoDB.`,
-          });
-        }
-      }
-      setSyncState("connected");
-    } catch {
-      setSyncState("offline");
+  const clearPendingSyncTimers = useCallback(() => {
+    for (const timer of syncTimersRef.current.values()) {
+      clearTimeout(timer);
     }
+    syncTimersRef.current.clear();
   }, []);
 
-  useEffect(() => {
-    syncFromDatabase();
-    return () => {
-      for (const timer of syncTimersRef.current.values()) {
-        clearTimeout(timer);
+  const handleSessionExpired = useCallback(
+    (message = "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.") => {
+      clearPendingSyncTimers();
+      logoutUser();
+      setCurrentUser(null);
+      setCustomers([]);
+      setSelectedId(null);
+      setNotice(null);
+      setAuthNotice(message);
+    },
+    [clearPendingSyncTimers]
+  );
+
+  const verifySession = useCallback(async () => {
+    if (!getStoredToken()) {
+      setAuthChecking(false);
+      return;
+    }
+    setAuthChecking(true);
+    try {
+      const user = await fetchCurrentUser();
+      if (user) {
+        setCurrentUser(user);
+        setAuthNotice("");
+      } else {
+        logoutUser();
+        setCurrentUser(null);
       }
-      syncTimersRef.current.clear();
+    } catch (error) {
+      if (error?.status === 401) {
+        handleSessionExpired(error.message);
+      } else {
+        setAuthNotice(
+          "Không thể kết nối máy chủ API. Hãy kiểm tra lệnh npm run dev:all rồi thử lại."
+        );
+      }
+    } finally {
+      setAuthChecking(false);
+    }
+  }, [handleSessionExpired]);
+
+  useEffect(() => {
+    verifySession();
+    return () => {
+      clearPendingSyncTimers();
     };
-  }, [syncFromDatabase]);
+  }, [verifySession, clearPendingSyncTimers]);
+
+  useEffect(() => {
+    if (!currentUser) {
+      return;
+    }
+    saveCustomers(customers, currentUser.id);
+  }, [customers, currentUser]);
+
+  const syncFromDatabase = useCallback(
+    async (userId) => {
+      if (!userId) {
+        return;
+      }
+      setSyncState("loading");
+      try {
+        const remoteCustomers = await fetchCustomersFromDb();
+        if (remoteCustomers.length > 0) {
+          setCustomers(remoteCustomers);
+          setSelectedId((prev) =>
+            remoteCustomers.some((item) => item.id === prev)
+              ? prev
+              : remoteCustomers[0]?.id || null
+          );
+        } else {
+          const localCustomers = loadCustomers(userId);
+          if (localCustomers.length > 0) {
+            const seeded = await importCustomersToDb(localCustomers);
+            setCustomers(seeded);
+            setSelectedId((prev) =>
+              seeded.some((item) => item.id === prev)
+                ? prev
+                : seeded[0]?.id || null
+            );
+            setNotice({
+              type: "success",
+              text: `Đã đồng bộ ${seeded.length} hồ sơ ban đầu lên MongoDB.`,
+            });
+          } else {
+            setCustomers([]);
+            setSelectedId(null);
+          }
+        }
+        setSyncState("connected");
+      } catch (error) {
+        if (error?.status === 401) {
+          handleSessionExpired(error.message);
+          return;
+        }
+        setSyncState("offline");
+      }
+    },
+    [handleSessionExpired]
+  );
+
+  useEffect(() => {
+    if (!currentUser) {
+      return;
+    }
+    const cached = loadCustomers(currentUser.id);
+    setCustomers(cached);
+    setSelectedId(cached[0]?.id || null);
+    syncFromDatabase(currentUser.id);
+  }, [currentUser, syncFromDatabase]);
+
+  if (authChecking) {
+    return (
+      <div className="auth-shell">
+        <div className="auth-card auth-loading">
+          <h2>Đang kiểm tra phiên đăng nhập...</h2>
+          <p>Vui lòng chờ trong giây lát.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <AuthPage
+        initialNotice={authNotice}
+        hasPendingToken={Boolean(getStoredToken())}
+        onRetrySession={verifySession}
+        onAuthSuccess={(user) => {
+          setAuthNotice("");
+          setNotice(null);
+          setCurrentUser(user);
+        }}
+      />
+    );
+  }
 
   const activeCustomer =
     customers.find((customer) => customer.id === selectedId) || null;
@@ -97,7 +202,11 @@ function App() {
       try {
         await upsertCustomerInDb(customer);
         setSyncState("connected");
-      } catch {
+      } catch (error) {
+        if (error?.status === 401) {
+          handleSessionExpired(error.message);
+          return;
+        }
         setSyncState("offline");
       }
     };
@@ -109,6 +218,16 @@ function App() {
 
     const timer = setTimeout(execute, 350);
     syncTimersRef.current.set(customer.id, timer);
+  }
+
+  function handleLogout() {
+    clearPendingSyncTimers();
+    logoutUser();
+    setCurrentUser(null);
+    setCustomers([]);
+    setSelectedId(null);
+    setNotice(null);
+    setAuthNotice("Bạn đã đăng xuất tài khoản.");
   }
 
   function openCreateModal() {
@@ -181,7 +300,11 @@ function App() {
     try {
       await deleteCustomerInDb(customer.id);
       setSyncState("connected");
-    } catch {
+    } catch (error) {
+      if (error?.status === 401) {
+        handleSessionExpired(error.message);
+        return;
+      }
       setSyncState("offline");
     }
 
@@ -257,7 +380,7 @@ function App() {
     try {
       const imported = await parseCustomersFromJsonFile(file);
       const confirmed = window.confirm(
-        `Tìm thấy ${imported.length} khách hàng trong file. Nhập dữ liệu sẽ thay thế danh sách hiện tại trên trình duyệt và MongoDB. Tiếp tục?`
+        `Tìm thấy ${imported.length} khách hàng trong file. Nhập dữ liệu sẽ thay thế danh sách hiện tại của tài khoản này. Tiếp tục?`
       );
       if (!confirmed) {
         return;
@@ -271,7 +394,11 @@ function App() {
         setCustomers(synced);
         setSelectedId(synced[0]?.id || null);
         setSyncState("connected");
-      } catch {
+      } catch (error) {
+        if (error?.status === 401) {
+          handleSessionExpired(error.message);
+          return;
+        }
         setSyncState("offline");
       }
 
@@ -296,10 +423,13 @@ function App() {
         </div>
 
         <div className="header-actions">
+          <span className="user-pill" title={currentUser.email}>
+            {currentUser.name}
+          </span>
           <button
             type="button"
             className={`sync-pill sync-${syncState}`}
-            onClick={syncFromDatabase}
+            onClick={() => syncFromDatabase(currentUser.id)}
             title="Bấm để đồng bộ lại với MongoDB"
           >
             {SYNC_LABELS[syncState]}
@@ -317,6 +447,13 @@ function App() {
             onClick={() => fileInputRef.current?.click()}
           >
             Nhập file JSON
+          </button>
+          <button
+            type="button"
+            className="btn-header btn-logout"
+            onClick={handleLogout}
+          >
+            Đăng xuất
           </button>
           <input
             ref={fileInputRef}

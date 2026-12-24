@@ -25,12 +25,34 @@ const port = Number(process.env.PORT) || 4000;
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
 
-function stripInternalFields(doc) {
+function getCustomerAccessRole(doc, currentUserId) {
+  if (!doc) {
+    return null;
+  }
+  if (doc.userId === currentUserId) {
+    return "owner";
+  }
+  const sharedEntry = Array.isArray(doc.sharedWith)
+    ? doc.sharedWith.find((item) => item.userId === currentUserId)
+    : null;
+  if (!sharedEntry) {
+    return null;
+  }
+  return sharedEntry.permission === "edit" ? "edit" : "view";
+}
+
+function formatCustomerForUser(doc, currentUserId) {
   if (!doc) {
     return null;
   }
   const { _id, userId, ...rest } = doc;
-  return rest;
+  return {
+    ...rest,
+    ownerName: doc.ownerName || "",
+    ownerEmail: doc.ownerEmail || "",
+    sharedWith: Array.isArray(doc.sharedWith) ? doc.sharedWith : [],
+    accessRole: getCustomerAccessRole(doc, currentUserId) || "owner",
+  };
 }
 
 function toPublicUser(user) {
@@ -41,11 +63,19 @@ function toPublicUser(user) {
   };
 }
 
-function sanitizeCustomerPayload(raw, userId, forcedId) {
+function sanitizeCustomerFields(raw, forcedId) {
   if (!raw || typeof raw !== "object") {
     return null;
   }
-  const { _id, userId: _ignoredUserId, ...rest } = raw;
+  const {
+    _id,
+    userId: _ignoredUserId,
+    sharedWith: _ignoredSharedWith,
+    ownerName: _ignoredOwnerName,
+    ownerEmail: _ignoredOwnerEmail,
+    accessRole: _ignoredAccessRole,
+    ...rest
+  } = raw;
   const id = forcedId || (rest.id ? String(rest.id) : "");
   const name = typeof rest.name === "string" ? rest.name.trim() : "";
   if (!id || !name) {
@@ -54,10 +84,89 @@ function sanitizeCustomerPayload(raw, userId, forcedId) {
   return {
     ...rest,
     id,
-    userId,
     name,
     updatedAt: rest.updatedAt || new Date().toISOString(),
   };
+}
+
+async function findEditableTarget(collection, customerId, currentUser) {
+  const candidates = await collection
+    .find({
+      id: customerId,
+      $or: [{ userId: currentUser.id }, { "sharedWith.userId": currentUser.id }],
+    })
+    .toArray();
+
+  if (candidates.length === 0) {
+    return { existing: null, role: "owner" };
+  }
+
+  const sharedDoc = candidates.find((doc) => doc.userId !== currentUser.id);
+  const ownedDoc = candidates.find((doc) => doc.userId === currentUser.id);
+  const existing = ownedDoc || sharedDoc;
+  return {
+    existing,
+    role: getCustomerAccessRole(existing, currentUser.id),
+  };
+}
+
+async function upsertAccessibleCustomer(req, res, forcedId) {
+  const fields = sanitizeCustomerFields(req.body, forcedId);
+  if (!fields) {
+    res.status(400).json({ error: "Dữ liệu khách hàng không hợp lệ." });
+    return null;
+  }
+
+  const collection = await getCustomersCollection();
+  const preferredShared =
+    req.body?.accessRole === "edit" || req.body?.accessRole === "view";
+
+  const candidates = await collection
+    .find({
+      id: fields.id,
+      $or: [{ userId: req.user.id }, { "sharedWith.userId": req.user.id }],
+    })
+    .toArray();
+
+  let target = null;
+  if (candidates.length > 0) {
+    const owned = candidates.find((doc) => doc.userId === req.user.id);
+    const shared = candidates.find((doc) => doc.userId !== req.user.id);
+    target = preferredShared && shared ? shared : owned || shared;
+  }
+
+  if (target) {
+    const role = getCustomerAccessRole(target, req.user.id);
+    if (role !== "owner" && role !== "edit") {
+      res.status(403).json({
+        error: "Bạn chỉ có quyền xem khách hàng được chia sẻ này.",
+      });
+      return null;
+    }
+
+    const updatedDoc = {
+      ...fields,
+      userId: target.userId,
+      ownerName: target.ownerName || req.user.name,
+      ownerEmail: target.ownerEmail || req.user.email,
+      sharedWith: Array.isArray(target.sharedWith) ? target.sharedWith : [],
+    };
+    await collection.replaceOne(
+      { id: updatedDoc.id, userId: target.userId },
+      updatedDoc
+    );
+    return formatCustomerForUser(updatedDoc, req.user.id);
+  }
+
+  const newDoc = {
+    ...fields,
+    userId: req.user.id,
+    ownerName: req.user.name,
+    ownerEmail: req.user.email,
+    sharedWith: [],
+  };
+  await collection.insertOne(newDoc);
+  return formatCustomerForUser(newDoc, req.user.id);
 }
 
 app.get("/api/health", async (_req, res, next) => {
@@ -112,7 +221,14 @@ app.post("/api/auth/register", async (req, res, next) => {
       const customers = await getCustomersCollection();
       await customers.updateMany(
         { userId: { $exists: false } },
-        { $set: { userId: newUser.id } }
+        {
+          $set: {
+            userId: newUser.id,
+            ownerName: newUser.name,
+            ownerEmail: newUser.email,
+            sharedWith: [],
+          },
+        }
       );
     }
 
@@ -270,10 +386,14 @@ app.get("/api/customers", requireAuth, async (req, res, next) => {
   try {
     const collection = await getCustomersCollection();
     const docs = await collection
-      .find({ userId: req.user.id })
+      .find({
+        $or: [{ userId: req.user.id }, { "sharedWith.userId": req.user.id }],
+      })
       .sort({ updatedAt: -1, createdAt: -1 })
       .toArray();
-    res.json({ customers: docs.map(stripInternalFields) });
+    res.json({
+      customers: docs.map((doc) => formatCustomerForUser(doc, req.user.id)),
+    });
   } catch (error) {
     next(error);
   }
@@ -281,18 +401,11 @@ app.get("/api/customers", requireAuth, async (req, res, next) => {
 
 app.post("/api/customers", requireAuth, async (req, res, next) => {
   try {
-    const payload = sanitizeCustomerPayload(req.body, req.user.id);
-    if (!payload) {
-      res.status(400).json({ error: "Dữ liệu khách hàng không hợp lệ." });
+    const saved = await upsertAccessibleCustomer(req, res);
+    if (!saved) {
       return;
     }
-    const collection = await getCustomersCollection();
-    await collection.replaceOne(
-      { id: payload.id, userId: req.user.id },
-      payload,
-      { upsert: true }
-    );
-    res.status(201).json({ customer: stripInternalFields(payload) });
+    res.status(201).json({ customer: saved });
   } catch (error) {
     next(error);
   }
@@ -300,18 +413,11 @@ app.post("/api/customers", requireAuth, async (req, res, next) => {
 
 app.put("/api/customers/:id", requireAuth, async (req, res, next) => {
   try {
-    const payload = sanitizeCustomerPayload(req.body, req.user.id, req.params.id);
-    if (!payload) {
-      res.status(400).json({ error: "Dữ liệu cập nhật không hợp lệ." });
+    const saved = await upsertAccessibleCustomer(req, res, req.params.id);
+    if (!saved) {
       return;
     }
-    const collection = await getCustomersCollection();
-    await collection.replaceOne(
-      { id: payload.id, userId: req.user.id },
-      payload,
-      { upsert: true }
-    );
-    res.json({ customer: stripInternalFields(payload) });
+    res.json({ customer: saved });
   } catch (error) {
     next(error);
   }
@@ -320,12 +426,127 @@ app.put("/api/customers/:id", requireAuth, async (req, res, next) => {
 app.delete("/api/customers/:id", requireAuth, async (req, res, next) => {
   try {
     const collection = await getCustomersCollection();
+    const { existing, role } = await findEditableTarget(
+      collection,
+      req.params.id,
+      req.user
+    );
+    if (existing && role !== "owner") {
+      res.status(403).json({
+        error: "Chỉ người tạo hồ sơ mới có quyền xóa khách hàng.",
+      });
+      return;
+    }
     await collection.deleteOne({ id: req.params.id, userId: req.user.id });
     res.json({ ok: true });
   } catch (error) {
     next(error);
   }
 });
+
+app.post("/api/customers/:id/share", requireAuth, async (req, res, next) => {
+  try {
+    const email = normalizeEmail(req.body?.email);
+    const permission = req.body?.permission === "edit" ? "edit" : "view";
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: "Vui lòng nhập email đồng nghiệp hợp lệ." });
+      return;
+    }
+    if (email === normalizeEmail(req.user.email)) {
+      res.status(400).json({
+        error: "Không thể chia sẻ hồ sơ cho chính tài khoản của bạn.",
+      });
+      return;
+    }
+
+    const collection = await getCustomersCollection();
+    const customer = await collection.findOne({
+      id: req.params.id,
+      userId: req.user.id,
+    });
+    if (!customer) {
+      res.status(404).json({
+        error: "Không tìm thấy khách hàng hoặc bạn không phải người tạo hồ sơ.",
+      });
+      return;
+    }
+
+    const users = await getUsersCollection();
+    const member = await users.findOne({ email });
+    if (!member) {
+      res.status(404).json({
+        error: "Chưa có tài khoản đồng nghiệp nào đăng ký bằng email này.",
+      });
+      return;
+    }
+
+    const existingList = Array.isArray(customer.sharedWith)
+      ? customer.sharedWith.filter((item) => item.userId !== member.id)
+      : [];
+    const nextSharedWith = [
+      ...existingList,
+      {
+        userId: member.id,
+        name: member.name,
+        email: member.email,
+        permission,
+        sharedAt: new Date().toISOString(),
+      },
+    ];
+
+    const updated = {
+      ...customer,
+      sharedWith: nextSharedWith,
+      updatedAt: new Date().toISOString(),
+    };
+    await collection.replaceOne(
+      { id: customer.id, userId: req.user.id },
+      updated
+    );
+
+    res.json({ customer: formatCustomerForUser(updated, req.user.id) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.delete(
+  "/api/customers/:id/share/:memberId",
+  requireAuth,
+  async (req, res, next) => {
+    try {
+      const collection = await getCustomersCollection();
+      const customer = await collection.findOne({
+        id: req.params.id,
+        userId: req.user.id,
+      });
+      if (!customer) {
+        res.status(404).json({
+          error: "Không tìm thấy khách hàng hoặc bạn không phải người tạo hồ sơ.",
+        });
+        return;
+      }
+
+      const nextSharedWith = Array.isArray(customer.sharedWith)
+        ? customer.sharedWith.filter((item) => item.userId !== req.params.memberId)
+        : [];
+      const updated = {
+        ...customer,
+        sharedWith: nextSharedWith,
+        updatedAt: new Date().toISOString(),
+      };
+      await collection.replaceOne(
+        { id: customer.id, userId: req.user.id },
+        updated
+      );
+
+      res.json({ customer: formatCustomerForUser(updated, req.user.id) });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 app.post("/api/customers/import", requireAuth, async (req, res, next) => {
   try {
@@ -341,15 +562,24 @@ app.post("/api/customers/import", requireAuth, async (req, res, next) => {
     }
 
     const sanitized = rawList
-      .map((item) => sanitizeCustomerPayload(item, req.user.id))
-      .filter(Boolean);
+      .map((item) => sanitizeCustomerFields(item))
+      .filter(Boolean)
+      .map((item) => ({
+        ...item,
+        userId: req.user.id,
+        ownerName: req.user.name,
+        ownerEmail: req.user.email,
+        sharedWith: [],
+      }));
 
     const collection = await getCustomersCollection();
     await collection.deleteMany({ userId: req.user.id });
     if (sanitized.length > 0) {
       await collection.insertMany(sanitized);
     }
-    res.json({ customers: sanitized.map(stripInternalFields) });
+    res.json({
+      customers: sanitized.map((doc) => formatCustomerForUser(doc, req.user.id)),
+    });
   } catch (error) {
     next(error);
   }

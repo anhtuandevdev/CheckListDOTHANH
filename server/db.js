@@ -33,6 +33,7 @@ export async function getCustomersCollection() {
     }
     await collection.createIndex({ userId: 1, id: 1 }, { unique: true });
     await collection.createIndex({ userId: 1, updatedAt: -1 });
+    await collection.createIndex({ "sharedWith.userId": 1 });
     customersIndexReady = true;
   }
   return collection;

@@ -264,6 +264,129 @@ body {
   color: var(--muted);
 }
 
+.modal-wide {
+  max-width: 1020px;
+}
+
+.calc-layout {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 16px;
+  padding: 16px 20px;
+  overflow-y: auto;
+  align-items: start;
+}
+
+.calc-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.calc-section-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--primary);
+  margin-bottom: 10px;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.field-value-preview {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.field-hint {
+  font-size: 0.74rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.calc-checkbox-field {
+  justify-content: center;
+}
+
+.calc-summary {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.calc-total-box {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.calc-total-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.calc-total-value {
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+
+.calc-total-short {
+  font-size: 0.82rem;
+  opacity: 0.9;
+}
+
+.calc-breakdown,
+.calc-plan-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.calc-plan-box h4 {
+  margin: 0 0 2px;
+  font-size: 0.88rem;
+  color: var(--primary);
+}
+
+.calc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.calc-row-highlight {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.calc-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .btn-logout {
   border-color: rgba(255, 255, 255, 0.55);
 }
@@ -1139,8 +1262,13 @@ body {
 
   .form-grid,
   .summary-grid,
-  .followup-grid {
+  .followup-grid,
+  .calc-layout {
     grid-template-columns: 1fr;
+  }
+
+  .calc-summary {
+    position: static;
   }
 
   .task-controls {

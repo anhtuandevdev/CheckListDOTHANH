@@ -4,6 +4,7 @@ import AuthPage from "./components/AuthPage";
 import CustomerDetailPanel from "./components/CustomerDetailPanel";
 import CustomerModal from "./components/CustomerModal";
 import CustomerSidebar from "./components/CustomerSidebar";
+import QuoteCalculatorModal from "./components/QuoteCalculatorModal";
 import ShareCustomerModal from "./components/ShareCustomerModal";
 import { getStoredToken } from "./utils/apiClient";
 import { fetchCurrentUser, logoutUser } from "./utils/authApi";
@@ -21,6 +22,7 @@ import {
   parseCustomersFromJsonFile,
   saveCustomers,
 } from "./utils/storage";
+import { formatShortMillions } from "./utils/quoteCalculator";
 
 const SYNC_LABELS = {
   loading: "MongoDB: Đang tải...",
@@ -43,6 +45,7 @@ function App() {
   const [modalOpen, setModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
   const [notice, setNotice] = useState(null);
   const [syncState, setSyncState] = useState("loading");
@@ -343,11 +346,11 @@ function App() {
       setCustomers((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item))
       );
-      setNotice({
-        type: "success",
-        text: `Đã gỡ quyền chia sẻ khỏi hồ sơ "${updated.name}".`,
-      });
-    } catch (error) {
+    setNotice({
+      type: "success",
+      text: `Đã gỡ quyền chia sẻ khỏi hồ sơ "${updated.name}".`,
+    });
+  } catch (error) {
       if (error?.status === 401) {
         setShareModalOpen(false);
         handleSessionExpired(error.message);
@@ -355,6 +358,44 @@ function App() {
       }
       throw error;
     }
+  }
+
+  function handleApplyQuote(customerId, { config, summary }) {
+    updateCustomerById(
+      customerId,
+      (customer) => {
+        const nextGifts =
+          config.hullInsuranceGifted &&
+          !String(customer.gifts || "").toLowerCase().includes("thân vỏ")
+            ? ["Bảo hiểm thân vỏ", customer.gifts].filter(Boolean).join(", ")
+            : customer.gifts;
+
+        return {
+          ...customer,
+          paymentType: config.paymentType,
+          plateType: config.plateType,
+          bankName:
+            config.paymentType === "installment"
+              ? config.bankName
+              : customer.bankName,
+          loanAmount:
+            config.paymentType === "installment"
+              ? formatShortMillions(summary.loanAmount)
+              : "",
+          quotedPrice: formatShortMillions(summary.totalOnRoad),
+          gifts: nextGifts,
+          quoteConfig: config,
+        };
+      },
+      true
+    );
+    setQuoteModalOpen(false);
+    setNotice({
+      type: "success",
+      text: `Đã lưu bảng tính và cập nhật giá lăn bánh (${formatShortMillions(
+        summary.totalOnRoad
+      )}) vào hồ sơ.`,
+    });
   }
 
   function handleStatusChange(nextStatus) {
@@ -548,6 +589,7 @@ function App() {
           onEditCustomer={() => openEditModal(activeCustomer)}
           onDeleteCustomer={() => handleDeleteCustomer(activeCustomer)}
           onShareCustomer={() => setShareModalOpen(true)}
+          onOpenQuoteCalculator={() => setQuoteModalOpen(true)}
           onStatusChange={handleStatusChange}
           onFollowUpChange={handleFollowUpChange}
           onTaskChange={handleTaskChange}
@@ -581,6 +623,19 @@ function App() {
         onClose={() => setShareModalOpen(false)}
         onShare={handleShareCustomer}
         onUnshare={handleUnshareCustomer}
+      />
+
+      <QuoteCalculatorModal
+        isOpen={quoteModalOpen}
+        customer={activeCustomer}
+        canEdit={
+          !activeCustomer?.accessRole ||
+          activeCustomer.accessRole === "owner" ||
+          activeCustomer.accessRole === "edit"
+        }
+        onClose={() => setQuoteModalOpen(false)}
+        onApply={handleApplyQuote}
+        onNotify={setNotice}
       />
     </div>
   );

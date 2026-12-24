@@ -39,6 +39,7 @@ function CustomerDetailPanel({
   onEditCustomer,
   onDeleteCustomer,
   onShareCustomer,
+  onOpenQuoteCalculator,
   onStatusChange,
   onFollowUpChange,
   onTaskChange,
@@ -267,6 +268,13 @@ function CustomerDetailPanel({
       <div className="checklist-toolbar">
         <h3>Quy trình đầu việc chi tiết</h3>
         <div className="toolbar-actions">
+          <button
+            type="button"
+            className="btn-secondary btn-compact"
+            onClick={onOpenQuoteCalculator}
+          >
+            Tính giá lăn bánh
+          </button>
           <button
             type="button"
             className="btn-secondary btn-compact"

@@ -1,0 +1,366 @@
+import { useState } from "react";
+import {
+  getChecklistProgress,
+  getVisibleStagesForCustomer,
+} from "../data/checklistTemplate";
+import {
+  CUSTOMER_STATUSES,
+  OWNER_TYPES,
+  PAYMENT_TYPES,
+  PLATE_TYPES,
+} from "../data/models";
+
+const OWNER_MAP = Object.fromEntries(
+  OWNER_TYPES.map((item) => [item.value, item.label])
+);
+const PAYMENT_MAP = Object.fromEntries(
+  PAYMENT_TYPES.map((item) => [item.value, item.label])
+);
+const PLATE_MAP = Object.fromEntries(
+  PLATE_TYPES.map((item) => [item.value, item.label])
+);
+
+const FOLLOW_UP_STEPS = [
+  { key: "step1", label: "Lần 1" },
+  { key: "step2", label: "Lần 2" },
+  { key: "step3", label: "Lần 3" },
+  { key: "step4", label: "Lần 4" },
+];
+
+function getTodayDateString() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function getDeadlineState(deadline, isDone, today) {
+  if (!deadline || isDone) {
+    return null;
+  }
+  if (deadline < today) {
+    return "overdue";
+  }
+  if (deadline === today) {
+    return "today";
+  }
+  return null;
+}
+
+function CustomerDetailPanel({
+  customer,
+  onEditCustomer,
+  onDeleteCustomer,
+  onStatusChange,
+  onFollowUpChange,
+  onTaskChange,
+}) {
+  const [hideCompleted, setHideCompleted] = useState(false);
+  const [collapsedStages, setCollapsedStages] = useState({});
+  const [logsExpanded, setLogsExpanded] = useState(true);
+
+  if (!customer) {
+    return (
+      <section className="panel">
+        <div className="empty-state">
+          Chưa có khách hàng nào được chọn. Hãy bấm "+ Thêm khách hàng" hoặc
+          nhập dữ liệu từ file JSON.
+        </div>
+      </section>
+    );
+  }
+
+  const visibleStages = getVisibleStagesForCustomer(customer);
+  const progress = getChecklistProgress(customer);
+  const today = getTodayDateString();
+  const tasks = customer.tasks || {};
+
+  function toggleStageCollapse(stageId) {
+    setCollapsedStages((prev) => ({
+      ...prev,
+      [stageId]: !prev[stageId],
+    }));
+  }
+
+  return (
+    <section className="panel detail-panel">
+      <div className="panel-header">
+        <div>
+          <h2 className="panel-title">
+            {customer.name} · {customer.model}
+          </h2>
+          <p className="panel-subtitle">
+            Tiến độ hồ sơ: {progress.completed}/{progress.total} đầu việc (
+            {progress.percent}%)
+          </p>
+        </div>
+
+        <div className="inline-actions">
+          <select
+            className="status-select"
+            value={customer.status}
+            onChange={(e) => onStatusChange(e.target.value)}
+            aria-label="Cập nhật tình trạng khách hàng"
+          >
+            {CUSTOMER_STATUSES.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={onEditCustomer}
+          >
+            Sửa thông tin
+          </button>
+          <button
+            type="button"
+            className="btn-danger"
+            onClick={onDeleteCustomer}
+          >
+            Xóa
+          </button>
+        </div>
+      </div>
+
+      <div className="summary-grid">
+        <div className="summary-item">
+          <span className="summary-label">Liên hệ & Kênh</span>
+          <span className="summary-value">
+            {customer.phone || "Chưa có SĐT"} · {customer.channel || "-"}
+          </span>
+        </div>
+        <div className="summary-item">
+          <span className="summary-label">Cấu hình xe</span>
+          <span className="summary-value">
+            {customer.bodyType || "-"} · Đời {customer.year || "-"} · Màu{" "}
+            {customer.color || "-"}
+          </span>
+        </div>
+        <div className="summary-item">
+          <span className="summary-label">Đứng tên & Biển số</span>
+          <span className="summary-value">
+            {OWNER_MAP[customer.ownerType] || "-"} ·{" "}
+            {PLATE_MAP[customer.plateType] || "-"}
+          </span>
+        </div>
+        <div className="summary-item">
+          <span className="summary-label">Đăng ký & Cư trú</span>
+          <span className="summary-value">
+            {customer.province || "-"}
+            {customer.residenceNote ? ` (${customer.residenceNote})` : ""}
+          </span>
+        </div>
+        <div className="summary-item">
+          <span className="summary-label">Thanh toán</span>
+          <span className="summary-value">
+            {PAYMENT_MAP[customer.paymentType] || "-"}
+            {customer.paymentType === "installment" && customer.bankName
+              ? ` · ${customer.bankName}`
+              : ""}
+            {customer.paymentType === "installment" && customer.loanAmount
+              ? ` (${customer.loanAmount})`
+              : ""}
+          </span>
+        </div>
+        <div className="summary-item">
+          <span className="summary-label">Giá & Thời gian</span>
+          <span className="summary-value">
+            {customer.quotedPrice ? `Báo giá ${customer.quotedPrice}` : "Chưa báo giá"}
+            {customer.depositDate ? ` · Cọc ${customer.depositDate}` : ""}
+            {customer.expectedDeliveryDate
+              ? ` · Giao ${customer.expectedDeliveryDate}`
+              : ""}
+          </span>
+        </div>
+      </div>
+
+      {(customer.gifts || customer.notes) && (
+        <div className="summary-notes">
+          {customer.gifts && (
+            <div>
+              <strong>Quà tặng:</strong> {customer.gifts}
+            </div>
+          )}
+          {customer.notes && (
+            <div>
+              <strong>Ghi chú:</strong> {customer.notes}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="followup-card">
+        <div className="followup-header">
+          <h3>Nhật ký tư vấn (Lần 1 - Lần 4)</h3>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => setLogsExpanded((prev) => !prev)}
+          >
+            {logsExpanded ? "Thu gọn" : "Mở rộng"}
+          </button>
+        </div>
+
+        {logsExpanded && (
+          <div className="followup-grid">
+            {FOLLOW_UP_STEPS.map((step) => (
+              <label key={step.key} className="field">
+                <span>{step.label}</span>
+                <input
+                  type="text"
+                  value={customer.followUpLogs?.[step.key] || ""}
+                  onChange={(e) => onFollowUpChange(step.key, e.target.value)}
+                  placeholder={`Nội dung tư vấn ${step.label.toLowerCase()}...`}
+                />
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="checklist-toolbar">
+        <h3>Quy trình đầu việc chi tiết</h3>
+        <label className="toggle-label">
+          <input
+            type="checkbox"
+            checked={hideCompleted}
+            onChange={(e) => setHideCompleted(e.target.checked)}
+          />
+          <span>Chỉ hiện đầu việc chưa xong</span>
+        </label>
+      </div>
+
+      <div className="stage-list">
+        {visibleStages.map((stage) => {
+          const totalInStage = stage.items.length;
+          const doneInStage = stage.items.filter(
+            (item) => tasks[item.id]?.done
+          ).length;
+          const isStageDone = totalInStage > 0 && doneInStage === totalInStage;
+          const isCollapsed = Boolean(collapsedStages[stage.id]);
+          const itemsToRender = hideCompleted
+            ? stage.items.filter((item) => !tasks[item.id]?.done)
+            : stage.items;
+
+          return (
+            <div key={stage.id} className="stage-card">
+              <div className="stage-card-header">
+                <div>
+                  <h3>{stage.title}</h3>
+                  <p>{stage.description}</p>
+                </div>
+
+                <div className="stage-card-meta">
+                  <span
+                    className={`stage-badge ${
+                      isStageDone ? "stage-badge-done" : ""
+                    }`}
+                  >
+                    {doneInStage}/{totalInStage}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => toggleStageCollapse(stage.id)}
+                  >
+                    {isCollapsed ? "Mở" : "Thu"}
+                  </button>
+                </div>
+              </div>
+
+              {!isCollapsed && (
+                <div className="task-list">
+                  {itemsToRender.length === 0 ? (
+                    <div className="task-empty">
+                      Tất cả đầu việc trong giai đoạn này đã hoàn thành.
+                    </div>
+                  ) : (
+                    itemsToRender.map((item) => {
+                      const taskState = tasks[item.id] || {
+                        done: false,
+                        deadline: "",
+                        note: "",
+                      };
+                      const deadlineState = getDeadlineState(
+                        taskState.deadline,
+                        taskState.done,
+                        today
+                      );
+
+                      return (
+                        <div
+                          key={item.id}
+                          className={`task-row ${
+                            taskState.done ? "task-done" : ""
+                          } ${
+                            deadlineState ? `task-${deadlineState}` : ""
+                          }`}
+                        >
+                          <label className="task-check-label">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(taskState.done)}
+                              onChange={(e) =>
+                                onTaskChange(item.id, "done", e.target.checked)
+                              }
+                            />
+                            <span className="task-title">{item.title}</span>
+                          </label>
+
+                          <div className="task-controls">
+                            <div className="task-deadline-wrap">
+                              <input
+                                type="date"
+                                className="task-date-input"
+                                value={taskState.deadline || ""}
+                                onChange={(e) =>
+                                  onTaskChange(
+                                    item.id,
+                                    "deadline",
+                                    e.target.value
+                                  )
+                                }
+                                aria-label={`Hạn xử lý: ${item.title}`}
+                              />
+                              {deadlineState === "overdue" && (
+                                <span className="deadline-tag deadline-overdue">
+                                  Quá hạn
+                                </span>
+                              )}
+                              {deadlineState === "today" && (
+                                <span className="deadline-tag deadline-today">
+                                  Hôm nay
+                                </span>
+                              )}
+                            </div>
+
+                            <input
+                              type="text"
+                              className="task-note-input"
+                              value={taskState.note || ""}
+                              onChange={(e) =>
+                                onTaskChange(item.id, "note", e.target.value)
+                              }
+                              placeholder="Ghi chú đầu việc..."
+                              aria-label={`Ghi chú: ${item.title}`}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export default CustomerDetailPanel;

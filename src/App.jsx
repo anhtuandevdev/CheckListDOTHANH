@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import CustomerDetailPanel from "./components/CustomerDetailPanel";
 import CustomerModal from "./components/CustomerModal";
 import CustomerSidebar from "./components/CustomerSidebar";
-import {
-  getChecklistProgress,
-  getVisibleStagesForCustomer,
-} from "./data/checklistTemplate";
 import {
   exportCustomersToJson,
   loadCustomers,
@@ -29,12 +26,6 @@ function App() {
 
   const activeCustomer =
     customers.find((customer) => customer.id === selectedId) || null;
-  const visibleStages = activeCustomer
-    ? getVisibleStagesForCustomer(activeCustomer)
-    : [];
-  const activeProgress = activeCustomer
-    ? getChecklistProgress(activeCustomer)
-    : null;
 
   function openCreateModal() {
     setEditingCustomer(null);
@@ -44,6 +35,17 @@ function App() {
   function openEditModal(customer) {
     setEditingCustomer(customer);
     setModalOpen(true);
+  }
+
+  function updateCustomerById(customerId, updater) {
+    const now = new Date().toISOString();
+    setCustomers((prev) =>
+      prev.map((customer) =>
+        customer.id === customerId
+          ? { ...updater(customer), updatedAt: now }
+          : customer
+      )
+    );
   }
 
   function handleSaveCustomer(savedCustomer) {
@@ -77,6 +79,49 @@ function App() {
       return next;
     });
     setNotice({ type: "success", text: `Đã xóa hồ sơ: ${customer.name}` });
+  }
+
+  function handleStatusChange(nextStatus) {
+    if (!activeCustomer) {
+      return;
+    }
+    updateCustomerById(activeCustomer.id, (customer) => ({
+      ...customer,
+      status: nextStatus,
+    }));
+  }
+
+  function handleFollowUpChange(stepKey, value) {
+    if (!activeCustomer) {
+      return;
+    }
+    updateCustomerById(activeCustomer.id, (customer) => ({
+      ...customer,
+      followUpLogs: {
+        ...customer.followUpLogs,
+        [stepKey]: value,
+      },
+    }));
+  }
+
+  function handleTaskChange(taskId, field, value) {
+    if (!activeCustomer) {
+      return;
+    }
+    updateCustomerById(activeCustomer.id, (customer) => ({
+      ...customer,
+      tasks: {
+        ...customer.tasks,
+        [taskId]: {
+          ...(customer.tasks?.[taskId] || {
+            done: false,
+            deadline: "",
+            note: "",
+          }),
+          [field]: value,
+        },
+      },
+    }));
   }
 
   function handleExportJson() {
@@ -175,60 +220,14 @@ function App() {
           onCreateNew={openCreateModal}
         />
 
-        <section className="panel">
-          <div className="panel-header">
-            <div>
-              <h2 className="panel-title">
-                {activeCustomer
-                  ? `Checklist: ${activeCustomer.name} (${activeCustomer.model})`
-                  : "Chọn hoặc thêm một khách hàng"}
-              </h2>
-              {activeProgress && (
-                <p className="panel-subtitle">
-                  Tiến độ hoàn thành: {activeProgress.completed}/
-                  {activeProgress.total} đầu việc ({activeProgress.percent}%)
-                </p>
-              )}
-            </div>
-
-            {activeCustomer && (
-              <div className="inline-actions">
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => openEditModal(activeCustomer)}
-                >
-                  Sửa thông tin
-                </button>
-                <button
-                  type="button"
-                  className="btn-danger"
-                  onClick={() => handleDeleteCustomer(activeCustomer)}
-                >
-                  Xóa
-                </button>
-              </div>
-            )}
-          </div>
-
-          {activeCustomer ? (
-            <div className="stage-list">
-              {visibleStages.map((stage) => (
-                <div key={stage.id} className="stage-card">
-                  <h3>
-                    {stage.title} ({stage.items.length} đầu việc)
-                  </h3>
-                  <p>{stage.description}</p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="empty-state">
-              Chưa có khách hàng nào được chọn. Hãy bấm "+ Thêm khách hàng" hoặc
-              nhập dữ liệu từ file JSON.
-            </div>
-          )}
-        </section>
+        <CustomerDetailPanel
+          customer={activeCustomer}
+          onEditCustomer={() => openEditModal(activeCustomer)}
+          onDeleteCustomer={() => handleDeleteCustomer(activeCustomer)}
+          onStatusChange={handleStatusChange}
+          onFollowUpChange={handleFollowUpChange}
+          onTaskChange={handleTaskChange}
+        />
       </main>
 
       <CustomerModal

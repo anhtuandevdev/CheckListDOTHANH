@@ -90,15 +90,6 @@ function HeaderUserMenu({
             role="menuitem"
             onClick={() => runAndClose(() => onOpenSettings("profile"))}
           >
-            Thông tin cá nhân
-          </button>
-
-          <button
-            type="button"
-            className="user-dropdown-item"
-            role="menuitem"
-            onClick={() => runAndClose(() => onOpenSettings("security"))}
-          >
             Cài đặt
           </button>
 

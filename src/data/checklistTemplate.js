@@ -302,3 +302,84 @@ export function getCustomerDeadlineCounts(customer) {
 
   return { overdue, dueToday };
 }
+
+function addDaysToToday(days) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function collectActionableAlerts(customers) {
+  const today = getTodayDateString();
+  const threeDaysLater = addDaysToToday(3);
+  const urgentTasks = [];
+  const upcomingDeliveries = [];
+
+  for (const customer of customers) {
+    const isClosed = customer.status === "done" || customer.status === "dropped";
+    const visibleStages = getVisibleStagesForCustomer(customer);
+    const tasks = customer.tasks || {};
+
+    for (const stage of visibleStages) {
+      for (const item of stage.items) {
+        const task = tasks[item.id];
+        const state = getDeadlineState(
+          task?.deadline,
+          Boolean(task?.done),
+          today
+        );
+        if (state) {
+          urgentTasks.push({
+            customerId: customer.id,
+            customerName: customer.name,
+            model: customer.model,
+            phone: customer.phone,
+            stageTitle: stage.title,
+            taskId: item.id,
+            taskTitle: item.title,
+            deadline: task.deadline,
+            note: task.note || "",
+            state,
+          });
+        }
+      }
+    }
+
+    if (
+      !isClosed &&
+      customer.expectedDeliveryDate &&
+      customer.expectedDeliveryDate <= threeDaysLater
+    ) {
+      const deliveryState =
+        customer.expectedDeliveryDate < today
+          ? "overdue"
+          : customer.expectedDeliveryDate === today
+          ? "today"
+          : "upcoming";
+      upcomingDeliveries.push({
+        customerId: customer.id,
+        customerName: customer.name,
+        model: customer.model,
+        phone: customer.phone,
+        expectedDeliveryDate: customer.expectedDeliveryDate,
+        deliveryState,
+      });
+    }
+  }
+
+  urgentTasks.sort((a, b) => {
+    if (a.state !== b.state) {
+      return a.state === "overdue" ? -1 : 1;
+    }
+    return a.deadline.localeCompare(b.deadline);
+  });
+
+  upcomingDeliveries.sort((a, b) =>
+    a.expectedDeliveryDate.localeCompare(b.expectedDeliveryDate)
+  );
+
+  return { urgentTasks, upcomingDeliveries };
+}

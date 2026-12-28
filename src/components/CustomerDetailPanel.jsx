@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   getChecklistProgress,
   getDeadlineState,
@@ -36,6 +36,8 @@ const FOLLOW_UP_STEPS = [
 
 function CustomerDetailPanel({
   customer,
+  defaultHideCompleted = false,
+  defaultCollapseLogs = false,
   onEditCustomer,
   onDeleteCustomer,
   onShareCustomer,
@@ -45,10 +47,18 @@ function CustomerDetailPanel({
   onTaskChange,
   onNotify,
 }) {
-  const [hideCompleted, setHideCompleted] = useState(false);
+  const [hideCompleted, setHideCompleted] = useState(defaultHideCompleted);
   const [collapsedStages, setCollapsedStages] = useState({});
-  const [logsExpanded, setLogsExpanded] = useState(true);
+  const [logsExpanded, setLogsExpanded] = useState(!defaultCollapseLogs);
   const [copiedType, setCopiedType] = useState(null);
+
+  useEffect(() => {
+    setHideCompleted(defaultHideCompleted);
+  }, [defaultHideCompleted]);
+
+  useEffect(() => {
+    setLogsExpanded(!defaultCollapseLogs);
+  }, [defaultCollapseLogs]);
 
   if (!customer) {
     return (

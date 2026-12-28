@@ -1520,6 +1520,201 @@ body {
   color: var(--muted);
 }
 
+.settings-shell {
+  flex: 1;
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.settings-topbar h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+}
+
+.settings-nav-item {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-nav-item:hover {
+  background: var(--bg);
+}
+
+.settings-nav-item.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.settings-content {
+  padding: 20px;
+}
+
+.settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-section h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--primary);
+}
+
+.settings-divider-top {
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.settings-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  flex-wrap: wrap;
+}
+
+.settings-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-theme="dark"] {
+  --bg: #0f172a;
+  --surface: #1e293b;
+  --border: #334155;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --primary: #3b82f6;
+  --primary-soft: #1e3a5f;
+}
+
+[data-theme="dark"] .app-header {
+  background: #172554;
+}
+
+[data-theme="dark"] .customer-item,
+[data-theme="dark"] .filter-pill,
+[data-theme="dark"] .search-input,
+[data-theme="dark"] .filter-select,
+[data-theme="dark"] .status-select,
+[data-theme="dark"] .btn-secondary,
+[data-theme="dark"] .field input,
+[data-theme="dark"] .field select,
+[data-theme="dark"] .field textarea,
+[data-theme="dark"] .task-row,
+[data-theme="dark"] .task-date-input,
+[data-theme="dark"] .task-note-input,
+[data-theme="dark"] .share-perm-select,
+[data-theme="dark"] .share-email-input,
+[data-theme="dark"] .alert-item {
+  background: #0f172a;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .customer-item.active,
+[data-theme="dark"] .filter-pill.active,
+[data-theme="dark"] .settings-nav-item.active {
+  background: var(--primary-soft);
+  color: #dbeafe;
+  border-color: var(--primary);
+}
+
+[data-theme="dark"] .summary-grid,
+[data-theme="dark"] .calc-summary,
+[data-theme="dark"] .share-member-row,
+[data-theme="dark"] .task-row.task-done {
+  background: #0f172a;
+}
+
+[data-theme="dark"] .summary-notes,
+[data-theme="dark"] .alert-banner,
+[data-theme="dark"] .task-row.task-today,
+[data-theme="dark"] .alert-item-today {
+  background: #2d2209;
+  border-color: #92400e;
+  color: #fde68a;
+}
+
+[data-theme="dark"] .task-row.task-overdue,
+[data-theme="dark"] .alert-item-overdue {
+  background: #2f1417;
+  border-color: #991b1b;
+}
+
+[data-theme="dark"] .share-banner {
+  background: #231b3d;
+  border-color: #5b21b6;
+  color: #ddd6fe;
+}
+
+[data-theme="dark"] .alert-permission-bar {
+  background: #172554;
+  border-color: #1d4ed8;
+  color: #dbeafe;
+}
+
+[data-theme="dark"] .btn-danger {
+  background: #3b1318;
+  border-color: #991b1b;
+  color: #fecaca;
+}
+
 @media (max-width: 768px) {
   .app-header {
     flex-direction: column;
@@ -1531,8 +1726,13 @@ body {
     justify-content: flex-end;
   }
 
-  .app-main {
+  .app-main,
+  .settings-grid {
     grid-template-columns: 1fr;
+    padding: 16px;
+  }
+
+  .settings-shell {
     padding: 16px;
   }
 

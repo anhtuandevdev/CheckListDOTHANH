@@ -15,10 +15,7 @@ function HeaderUserMenu({
   user,
   syncLabel,
   syncState,
-  onOpenAccount,
-  onSyncDatabase,
-  onExportJson,
-  onImportJson,
+  onOpenSettings,
   onLogout,
 }) {
   const [open, setOpen] = useState(false);
@@ -91,36 +88,18 @@ function HeaderUserMenu({
             type="button"
             className="user-dropdown-item"
             role="menuitem"
-            onClick={() => runAndClose(onOpenAccount)}
+            onClick={() => runAndClose(() => onOpenSettings("profile"))}
           >
-            Thông tin & Đổi mật khẩu
+            Thông tin cá nhân
           </button>
 
           <button
             type="button"
             className="user-dropdown-item"
             role="menuitem"
-            onClick={() => runAndClose(onSyncDatabase)}
+            onClick={() => runAndClose(() => onOpenSettings("security"))}
           >
-            Cài đặt đồng bộ MongoDB
-          </button>
-
-          <button
-            type="button"
-            className="user-dropdown-item"
-            role="menuitem"
-            onClick={() => runAndClose(onExportJson)}
-          >
-            Xuất sao lưu JSON
-          </button>
-
-          <button
-            type="button"
-            className="user-dropdown-item"
-            role="menuitem"
-            onClick={() => runAndClose(onImportJson)}
-          >
-            Nhập file sao lưu JSON
+            Cài đặt
           </button>
 
           <div className="user-dropdown-divider" />

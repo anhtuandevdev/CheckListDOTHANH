@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import AccountModal from "./components/AccountModal";
 import AuthPage from "./components/AuthPage";
 import CustomerDetailPanel from "./components/CustomerDetailPanel";
 import CustomerModal from "./components/CustomerModal";
 import CustomerSidebar from "./components/CustomerSidebar";
 import HeaderUserMenu from "./components/HeaderUserMenu";
 import QuoteCalculatorModal from "./components/QuoteCalculatorModal";
+import SettingsPage from "./components/SettingsPage";
 import ShareCustomerModal from "./components/ShareCustomerModal";
 import TodoAlertsModal from "./components/TodoAlertsModal";
 import { collectActionableAlerts } from "./data/checklistTemplate";
+import { SAMPLE_CUSTOMERS } from "./data/sampleCustomers";
 import { getStoredToken } from "./utils/apiClient";
 import { fetchCurrentUser, logoutUser } from "./utils/authApi";
 import {
@@ -19,13 +20,18 @@ import {
   unshareCustomerInDb,
   upsertCustomerInDb,
 } from "./utils/customerApi";
+import { formatShortMillions } from "./utils/quoteCalculator";
+import {
+  DEFAULT_USER_SETTINGS,
+  loadUserSettings,
+  saveUserSettings,
+} from "./utils/settingsStorage";
 import {
   exportCustomersToJson,
   loadCustomers,
   parseCustomersFromJsonFile,
   saveCustomers,
 } from "./utils/storage";
-import { formatShortMillions } from "./utils/quoteCalculator";
 
 const SYNC_LABELS = {
   loading: "Đang tải...",
@@ -40,13 +46,17 @@ function App() {
     Boolean(getStoredToken())
   );
   const [authNotice, setAuthNotice] = useState("");
+  const [activeView, setActiveView] = useState("checklist");
+  const [settingsTab, setSettingsTab] = useState("profile");
+  const [userSettings, setUserSettings] = useState(() => ({
+    ...DEFAULT_USER_SETTINGS,
+  }));
   const [customers, setCustomers] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
-  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [todoModalOpen, setTodoModalOpen] = useState(false);
@@ -62,6 +72,10 @@ function App() {
   const totalAlerts =
     alerts.urgentTasks.length + alerts.upcomingDeliveries.length;
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = userSettings.theme || "light";
+  }, [userSettings.theme]);
+
   const clearPendingSyncTimers = useCallback(() => {
     for (const timer of syncTimersRef.current.values()) {
       clearTimeout(timer);
@@ -73,6 +87,9 @@ function App() {
     (message = "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.") => {
       clearPendingSyncTimers();
       logoutUser();
+      notifiedOnceRef.current = false;
+      setAlertBannerDismissed(false);
+      setActiveView("checklist");
       setCurrentUser(null);
       setCustomers([]);
       setSelectedId(null);
@@ -174,6 +191,7 @@ function App() {
     if (!currentUser) {
       return;
     }
+    setUserSettings(loadUserSettings(currentUser.id));
     const cached = loadCustomers(currentUser.id);
     setCustomers(cached);
     setSelectedId(cached[0]?.id || null);
@@ -183,6 +201,7 @@ function App() {
   useEffect(() => {
     if (
       !currentUser ||
+      !userSettings.autoBrowserNotify ||
       syncState === "loading" ||
       totalAlerts === 0 ||
       notifiedOnceRef.current
@@ -213,7 +232,13 @@ function App() {
     } catch {
       return;
     }
-  }, [currentUser, syncState, totalAlerts, alerts]);
+  }, [
+    currentUser,
+    userSettings.autoBrowserNotify,
+    syncState,
+    totalAlerts,
+    alerts,
+  ]);
 
   if (authChecking) {
     return (
@@ -235,6 +260,7 @@ function App() {
         onAuthSuccess={(user) => {
           setAuthNotice("");
           setNotice(null);
+          setActiveView("checklist");
           setCurrentUser(user);
         }}
       />
@@ -243,6 +269,22 @@ function App() {
 
   const activeCustomer =
     customers.find((customer) => customer.id === selectedId) || null;
+
+  const newCustomerDefaults = {
+    province: userSettings.defaultProvince,
+    model: userSettings.defaultModel,
+    bankName: userSettings.defaultBank,
+  };
+
+  function handleSettingsChange(nextSettings) {
+    setUserSettings(nextSettings);
+    saveUserSettings(nextSettings, currentUser.id);
+  }
+
+  function handleOpenSettings(tab = "profile") {
+    setSettingsTab(tab);
+    setActiveView("settings");
+  }
 
   function scheduleDbUpsert(customer, immediate = false) {
     const existingTimer = syncTimersRef.current.get(customer.id);
@@ -279,6 +321,7 @@ function App() {
     logoutUser();
     notifiedOnceRef.current = false;
     setAlertBannerDismissed(false);
+    setActiveView("checklist");
     setCurrentUser(null);
     setCustomers([]);
     setSelectedId(null);
@@ -393,11 +436,11 @@ function App() {
       setCustomers((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item))
       );
-    setNotice({
-      type: "success",
-      text: `Đã gỡ quyền chia sẻ khỏi hồ sơ "${updated.name}".`,
-    });
-  } catch (error) {
+      setNotice({
+        type: "success",
+        text: `Đã gỡ quyền chia sẻ khỏi hồ sơ "${updated.name}".`,
+      });
+    } catch (error) {
       if (error?.status === 401) {
         setShareModalOpen(false);
         handleSessionExpired(error.message);
@@ -548,6 +591,43 @@ function App() {
     }
   }
 
+  async function handleResetSampleData() {
+    const existingIds = new Set(customers.map((item) => item.id));
+    const missingSamples = SAMPLE_CUSTOMERS.filter(
+      (sample) => !existingIds.has(sample.id)
+    );
+    if (missingSamples.length === 0) {
+      setNotice({
+        type: "success",
+        text: "Các hồ sơ khách hàng mẫu đã có sẵn trong danh sách.",
+      });
+      return;
+    }
+
+    const nextCustomers = [...missingSamples, ...customers];
+    setCustomers(nextCustomers);
+    setSelectedId(missingSamples[0].id);
+
+    setSyncState("saving");
+    try {
+      for (const sample of missingSamples) {
+        await upsertCustomerInDb(sample);
+      }
+      setSyncState("connected");
+    } catch (error) {
+      if (error?.status === 401) {
+        handleSessionExpired(error.message);
+        return;
+      }
+      setSyncState("offline");
+    }
+
+    setNotice({
+      type: "success",
+      text: `Đã thêm ${missingSamples.length} hồ sơ khách hàng mẫu.`,
+    });
+  }
+
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -581,10 +661,7 @@ function App() {
             user={currentUser}
             syncLabel={SYNC_LABELS[syncState]}
             syncState={syncState}
-            onOpenAccount={() => setAccountModalOpen(true)}
-            onSyncDatabase={() => syncFromDatabase(currentUser.id)}
-            onExportJson={handleExportJson}
-            onImportJson={() => fileInputRef.current?.click()}
+            onOpenSettings={handleOpenSettings}
             onLogout={handleLogout}
           />
 
@@ -598,7 +675,7 @@ function App() {
         </div>
       </header>
 
-      {totalAlerts > 0 && !alertBannerDismissed && (
+      {activeView === "checklist" && totalAlerts > 0 && !alertBannerDismissed && (
         <div className="alert-banner">
           <span>
             Nhắc việc: có{" "}
@@ -651,51 +728,64 @@ function App() {
         </div>
       )}
 
-      <main className="app-main">
-        <CustomerSidebar
-          customers={customers}
-          selectedId={selectedId}
-          searchQuery={searchQuery}
-          statusFilter={statusFilter}
-          paymentFilter={paymentFilter}
-          onSelect={setSelectedId}
-          onSearchChange={setSearchQuery}
-          onStatusFilterChange={setStatusFilter}
-          onPaymentFilterChange={setPaymentFilter}
-          onCreateNew={openCreateModal}
+      {activeView === "settings" ? (
+        <SettingsPage
+          initialTab={settingsTab}
+          user={currentUser}
+          settings={userSettings}
+          syncState={syncState}
+          syncLabel={SYNC_LABELS[syncState]}
+          customersCount={customers.length}
+          onBack={() => setActiveView("checklist")}
+          onUserUpdated={setCurrentUser}
+          onSettingsChange={handleSettingsChange}
+          onSyncDatabase={() => syncFromDatabase(currentUser.id)}
+          onExportJson={handleExportJson}
+          onImportJson={() => fileInputRef.current?.click()}
+          onResetSampleData={handleResetSampleData}
+          onLogout={handleLogout}
+          onSessionExpired={handleSessionExpired}
         />
+      ) : (
+        <main className="app-main">
+          <CustomerSidebar
+            customers={customers}
+            selectedId={selectedId}
+            searchQuery={searchQuery}
+            statusFilter={statusFilter}
+            paymentFilter={paymentFilter}
+            onSelect={setSelectedId}
+            onSearchChange={setSearchQuery}
+            onStatusFilterChange={setStatusFilter}
+            onPaymentFilterChange={setPaymentFilter}
+            onCreateNew={openCreateModal}
+          />
 
-        <CustomerDetailPanel
-          customer={activeCustomer}
-          onEditCustomer={() => openEditModal(activeCustomer)}
-          onDeleteCustomer={() => handleDeleteCustomer(activeCustomer)}
-          onShareCustomer={() => setShareModalOpen(true)}
-          onOpenQuoteCalculator={() => setQuoteModalOpen(true)}
-          onStatusChange={handleStatusChange}
-          onFollowUpChange={handleFollowUpChange}
-          onTaskChange={handleTaskChange}
-          onNotify={setNotice}
-        />
-      </main>
+          <CustomerDetailPanel
+            customer={activeCustomer}
+            defaultHideCompleted={userSettings.defaultHideCompleted}
+            defaultCollapseLogs={userSettings.defaultCollapseLogs}
+            onEditCustomer={() => openEditModal(activeCustomer)}
+            onDeleteCustomer={() => handleDeleteCustomer(activeCustomer)}
+            onShareCustomer={() => setShareModalOpen(true)}
+            onOpenQuoteCalculator={() => setQuoteModalOpen(true)}
+            onStatusChange={handleStatusChange}
+            onFollowUpChange={handleFollowUpChange}
+            onTaskChange={handleTaskChange}
+            onNotify={setNotice}
+          />
+        </main>
+      )}
 
       <CustomerModal
         isOpen={modalOpen}
         initialCustomer={editingCustomer}
+        defaultValues={newCustomerDefaults}
         onClose={() => {
           setModalOpen(false);
           setEditingCustomer(null);
         }}
         onSave={handleSaveCustomer}
-      />
-
-      <AccountModal
-        isOpen={accountModalOpen}
-        user={currentUser}
-        onClose={() => setAccountModalOpen(false)}
-        onSessionExpired={(message) => {
-          setAccountModalOpen(false);
-          handleSessionExpired(message);
-        }}
       />
 
       <ShareCustomerModal
@@ -723,7 +813,10 @@ function App() {
         isOpen={todoModalOpen}
         alerts={alerts}
         onClose={() => setTodoModalOpen(false)}
-        onSelectCustomer={(customerId) => setSelectedId(customerId)}
+        onSelectCustomer={(customerId) => {
+          setSelectedId(customerId);
+          setActiveView("checklist");
+        }}
       />
     </div>
   );

@@ -23,9 +23,17 @@ function DatalistOptions({ id, options }) {
   );
 }
 
-function CustomerModal({ isOpen, initialCustomer, onClose, onSave }) {
+function CustomerModal({
+  isOpen,
+  initialCustomer,
+  defaultValues,
+  onClose,
+  onSave,
+}) {
   const [form, setForm] = useState(() =>
-    initialCustomer ? { ...initialCustomer } : createEmptyCustomer()
+    initialCustomer
+      ? { ...initialCustomer }
+      : createEmptyCustomer(defaultValues || {})
   );
   const [error, setError] = useState("");
 
@@ -33,9 +41,13 @@ function CustomerModal({ isOpen, initialCustomer, onClose, onSave }) {
     if (!isOpen) {
       return;
     }
-    setForm(initialCustomer ? { ...initialCustomer } : createEmptyCustomer());
+    setForm(
+      initialCustomer
+        ? { ...initialCustomer }
+        : createEmptyCustomer(defaultValues || {})
+    );
     setError("");
-  }, [isOpen, initialCustomer]);
+  }, [isOpen, initialCustomer, defaultValues]);
 
   if (!isOpen) {
     return null;

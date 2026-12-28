@@ -286,6 +286,18 @@ function App() {
     setActiveView("settings");
   }
 
+  function handleGoHome() {
+    setActiveView("checklist");
+    setModalOpen(false);
+    setShareModalOpen(false);
+    setQuoteModalOpen(false);
+    setTodoModalOpen(false);
+    setSearchQuery("");
+    setStatusFilter("all");
+    setPaymentFilter("all");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function scheduleDbUpsert(customer, immediate = false) {
     const existingTimer = syncTimersRef.current.get(customer.id);
     if (existingTimer) {
@@ -631,10 +643,22 @@ function App() {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <div>
-          <h1>Checklist Sale Xe Tải Đô Thành</h1>
-          <p>Quản lý khách hàng, hồ sơ vay & quy trình lăn bánh giao xe</p>
-        </div>
+        <button
+          type="button"
+          className="brand-home-btn"
+          onClick={handleGoHome}
+          title="Trở về trang chủ"
+        >
+          <img
+            src="/logo.webp"
+            alt="Logo Đô Thành Sales Checklist"
+            className="brand-logo"
+          />
+          <div className="brand-text">
+            <h1>Checklist Sale Xe Tải Đô Thành</h1>
+            <p>Quản lý khách hàng, hồ sơ vay & quy trình lăn bánh giao xe</p>
+          </div>
+        </button>
 
         <div className="header-actions">
           <button

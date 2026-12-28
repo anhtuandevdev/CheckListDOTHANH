@@ -155,7 +155,14 @@ function AuthPage({
     <div className="auth-shell">
       <div className="auth-card">
         <div className="auth-brand">
-          <span className="auth-badge">ĐÔ THÀNH SALE CHECKLIST</span>
+          <div className="auth-brand-top">
+            <img
+              src="/logo.webp"
+              alt="Logo Đô Thành Sales Checklist"
+              className="auth-logo"
+            />
+            <span className="auth-badge">ĐÔ THÀNH SALE CHECKLIST</span>
+          </div>
           <h1>
             {isRegister
               ? "Tạo tài khoản mới"

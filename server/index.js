@@ -1,5 +1,8 @@
 import "dotenv/config";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import cors from "cors";
 import express from "express";
 import {
@@ -21,6 +24,9 @@ import {
 
 const app = express();
 const port = Number(process.env.PORT) || 4000;
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const distDir = path.resolve(currentDir, "..", "dist");
+const indexHtmlPath = path.join(distDir, "index.html");
 
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
@@ -585,12 +591,23 @@ app.post("/api/customers/import", requireAuth, async (req, res, next) => {
   }
 });
 
+if (fs.existsSync(indexHtmlPath)) {
+  app.use(express.static(distDir));
+  app.use((req, res, next) => {
+    if (req.method !== "GET" || req.path.startsWith("/api/")) {
+      next();
+      return;
+    }
+    res.sendFile(indexHtmlPath);
+  });
+}
+
 app.use((error, _req, res, _next) => {
   res.status(500).json({
     error: error?.message || "Lỗi kết nối máy chủ MongoDB.",
   });
 });
 
-app.listen(port, () => {
-  console.log(`API server listening on http://localhost:${port}`);
+app.listen(port, "0.0.0.0", () => {
+  console.log(`Server listening on http://0.0.0.0:${port}`);
 });

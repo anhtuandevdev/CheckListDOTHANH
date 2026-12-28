@@ -47,6 +47,17 @@ export async function changePassword({ currentPassword, newPassword }) {
   });
 }
 
+export async function updateProfile({ name, phone, branch }) {
+  const data = await requestJson("/api/auth/profile", {
+    method: "PUT",
+    body: JSON.stringify({ name, phone, branch }),
+  });
+  if (data.token) {
+    setStoredToken(data.token);
+  }
+  return data.user;
+}
+
 export async function regenerateRecoveryCode() {
   const data = await requestJson("/api/auth/recovery-code", {
     method: "POST",

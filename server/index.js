@@ -66,6 +66,8 @@ function toPublicUser(user) {
     id: user.id,
     name: user.name,
     email: user.email,
+    phone: user.phone || "",
+    branch: user.branch || "",
   };
 }
 
@@ -280,6 +282,46 @@ app.get("/api/auth/me", requireAuth, async (req, res, next) => {
       return;
     }
     res.json({ user: toPublicUser(user) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/auth/profile", requireAuth, async (req, res, next) => {
+  try {
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    const phone =
+      typeof req.body?.phone === "string" ? req.body.phone.trim() : "";
+    const branch =
+      typeof req.body?.branch === "string" ? req.body.branch.trim() : "";
+
+    if (!name) {
+      res.status(400).json({ error: "Vui lòng nhập họ và tên." });
+      return;
+    }
+
+    const users = await getUsersCollection();
+    const user = await users.findOne({ id: req.user.id });
+    if (!user) {
+      res.status(401).json({ error: "Tài khoản không còn tồn tại." });
+      return;
+    }
+
+    const updatedUser = {
+      ...user,
+      name,
+      phone,
+      branch,
+      updatedAt: new Date().toISOString(),
+    };
+    await users.updateOne(
+      { id: user.id },
+      { $set: { name, phone, branch, updatedAt: updatedUser.updatedAt } }
+    );
+
+    const publicUser = toPublicUser(updatedUser);
+    const token = signAuthToken(publicUser);
+    res.json({ user: publicUser, token });
   } catch (error) {
     next(error);
   }

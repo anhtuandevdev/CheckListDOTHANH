@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AccountModal from "./components/AccountModal";
 import AuthPage from "./components/AuthPage";
 import CustomerDetailPanel from "./components/CustomerDetailPanel";
@@ -6,6 +6,8 @@ import CustomerModal from "./components/CustomerModal";
 import CustomerSidebar from "./components/CustomerSidebar";
 import QuoteCalculatorModal from "./components/QuoteCalculatorModal";
 import ShareCustomerModal from "./components/ShareCustomerModal";
+import TodoAlertsModal from "./components/TodoAlertsModal";
+import { collectActionableAlerts } from "./data/checklistTemplate";
 import { getStoredToken } from "./utils/apiClient";
 import { fetchCurrentUser, logoutUser } from "./utils/authApi";
 import {
@@ -46,11 +48,18 @@ function App() {
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
+  const [todoModalOpen, setTodoModalOpen] = useState(false);
+  const [alertBannerDismissed, setAlertBannerDismissed] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
   const [notice, setNotice] = useState(null);
   const [syncState, setSyncState] = useState("loading");
   const fileInputRef = useRef(null);
   const syncTimersRef = useRef(new Map());
+  const notifiedOnceRef = useRef(false);
+
+  const alerts = useMemo(() => collectActionableAlerts(customers), [customers]);
+  const totalAlerts =
+    alerts.urgentTasks.length + alerts.upcomingDeliveries.length;
 
   const clearPendingSyncTimers = useCallback(() => {
     for (const timer of syncTimersRef.current.values()) {
@@ -170,6 +179,41 @@ function App() {
     syncFromDatabase(currentUser.id);
   }, [currentUser, syncFromDatabase]);
 
+  useEffect(() => {
+    if (
+      !currentUser ||
+      syncState === "loading" ||
+      totalAlerts === 0 ||
+      notifiedOnceRef.current
+    ) {
+      return;
+    }
+    if (
+      typeof window === "undefined" ||
+      !("Notification" in window) ||
+      window.Notification.permission !== "granted"
+    ) {
+      return;
+    }
+
+    notifiedOnceRef.current = true;
+    const overdueCount = alerts.urgentTasks.filter(
+      (item) => item.state === "overdue"
+    ).length;
+    const todayCount = alerts.urgentTasks.filter(
+      (item) => item.state === "today"
+    ).length;
+    const deliveryCount = alerts.upcomingDeliveries.length;
+
+    try {
+      new window.Notification("Checklist Xe Tải Đô Thành", {
+        body: `Có ${overdueCount} việc quá hạn, ${todayCount} việc hôm nay và ${deliveryCount} lịch giao xe sắp tới.`,
+      });
+    } catch {
+      return;
+    }
+  }, [currentUser, syncState, totalAlerts, alerts]);
+
   if (authChecking) {
     return (
       <div className="auth-shell">
@@ -232,6 +276,8 @@ function App() {
   function handleLogout() {
     clearPendingSyncTimers();
     logoutUser();
+    notifiedOnceRef.current = false;
+    setAlertBannerDismissed(false);
     setCurrentUser(null);
     setCustomers([]);
     setSelectedId(null);
@@ -520,6 +566,15 @@ function App() {
           </button>
           <button
             type="button"
+            className={`btn-header ${
+              totalAlerts > 0 ? "btn-alerts-urgent" : ""
+            }`}
+            onClick={() => setTodoModalOpen(true)}
+          >
+            Việc cần làm ({totalAlerts})
+          </button>
+          <button
+            type="button"
             className={`sync-pill sync-${syncState}`}
             onClick={() => syncFromDatabase(currentUser.id)}
             title="Bấm để đồng bộ lại với MongoDB"
@@ -556,6 +611,46 @@ function App() {
           />
         </div>
       </header>
+
+      {totalAlerts > 0 && !alertBannerDismissed && (
+        <div className="alert-banner">
+          <span>
+            Nhắc việc: có{" "}
+            <strong>
+              {
+                alerts.urgentTasks.filter((item) => item.state === "overdue")
+                  .length
+              }
+            </strong>{" "}
+            việc quá hạn,{" "}
+            <strong>
+              {
+                alerts.urgentTasks.filter((item) => item.state === "today")
+                  .length
+              }
+            </strong>{" "}
+            việc đến hạn hôm nay và{" "}
+            <strong>{alerts.upcomingDeliveries.length}</strong> lịch giao xe sắp
+            tới.
+          </span>
+          <div className="inline-actions">
+            <button
+              type="button"
+              className="btn-secondary btn-compact"
+              onClick={() => setTodoModalOpen(true)}
+            >
+              Xem danh sách
+            </button>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => setAlertBannerDismissed(true)}
+            >
+              Ẩn
+            </button>
+          </div>
+        </div>
+      )}
 
       {notice && (
         <div className={`notice-bar notice-${notice.type}`}>
@@ -636,6 +731,13 @@ function App() {
         onClose={() => setQuoteModalOpen(false)}
         onApply={handleApplyQuote}
         onNotify={setNotice}
+      />
+
+      <TodoAlertsModal
+        isOpen={todoModalOpen}
+        alerts={alerts}
+        onClose={() => setTodoModalOpen(false)}
+        onSelectCustomer={(customerId) => setSelectedId(customerId)}
       />
     </div>
   );

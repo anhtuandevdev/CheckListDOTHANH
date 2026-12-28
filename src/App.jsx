@@ -4,6 +4,7 @@ import AuthPage from "./components/AuthPage";
 import CustomerDetailPanel from "./components/CustomerDetailPanel";
 import CustomerModal from "./components/CustomerModal";
 import CustomerSidebar from "./components/CustomerSidebar";
+import HeaderUserMenu from "./components/HeaderUserMenu";
 import QuoteCalculatorModal from "./components/QuoteCalculatorModal";
 import ShareCustomerModal from "./components/ShareCustomerModal";
 import TodoAlertsModal from "./components/TodoAlertsModal";
@@ -27,10 +28,10 @@ import {
 import { formatShortMillions } from "./utils/quoteCalculator";
 
 const SYNC_LABELS = {
-  loading: "MongoDB: Đang tải...",
-  saving: "MongoDB: Đang lưu...",
-  connected: "MongoDB: Đã đồng bộ",
-  offline: "MongoDB: Chưa kết nối (đang lưu tạm)",
+  loading: "Đang tải...",
+  saving: "Đang lưu...",
+  connected: "Đã đồng bộ",
+  offline: "Offline",
 };
 
 function App() {
@@ -558,12 +559,14 @@ function App() {
         <div className="header-actions">
           <button
             type="button"
-            className="user-pill user-pill-btn"
-            onClick={() => setAccountModalOpen(true)}
-            title="Quản lý tài khoản, đổi mật khẩu & mã khôi phục"
+            className={`sync-indicator sync-indicator-${syncState}`}
+            onClick={() => syncFromDatabase(currentUser.id)}
+            title="Trạng thái MongoDB — bấm để đồng bộ lại"
           >
-            {currentUser.name}
+            <span className="sync-dot" aria-hidden="true" />
+            <span>{SYNC_LABELS[syncState]}</span>
           </button>
+
           <button
             type="button"
             className={`btn-header ${
@@ -573,35 +576,18 @@ function App() {
           >
             Việc cần làm ({totalAlerts})
           </button>
-          <button
-            type="button"
-            className={`sync-pill sync-${syncState}`}
-            onClick={() => syncFromDatabase(currentUser.id)}
-            title="Bấm để đồng bộ lại với MongoDB"
-          >
-            {SYNC_LABELS[syncState]}
-          </button>
-          <button
-            type="button"
-            className="btn-header"
-            onClick={handleExportJson}
-          >
-            Xuất sao lưu JSON
-          </button>
-          <button
-            type="button"
-            className="btn-header"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            Nhập file JSON
-          </button>
-          <button
-            type="button"
-            className="btn-header btn-logout"
-            onClick={handleLogout}
-          >
-            Đăng xuất
-          </button>
+
+          <HeaderUserMenu
+            user={currentUser}
+            syncLabel={SYNC_LABELS[syncState]}
+            syncState={syncState}
+            onOpenAccount={() => setAccountModalOpen(true)}
+            onSyncDatabase={() => syncFromDatabase(currentUser.id)}
+            onExportJson={handleExportJson}
+            onImportJson={() => fileInputRef.current?.click()}
+            onLogout={handleLogout}
+          />
+
           <input
             ref={fileInputRef}
             type="file"
